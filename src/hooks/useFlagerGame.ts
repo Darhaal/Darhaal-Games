@@ -4,7 +4,8 @@ import { requireGame, roomCapacity } from '@/games/registry';
 import { COUNTRY_CODES } from '@/data/flager/countries';
 import { recordMatch, matchKey } from '@/lib/matchRecords';
 import { useLobbySync } from '@/hooks/core/useLobbySync';
-import { calcFlagerPoints, FLAGER_BETWEEN_ROUNDS_SECONDS } from '@/lib/gameLogic/flager';
+import { calcFlagerPoints, flagerWinners, FLAGER_BETWEEN_ROUNDS_SECONDS } from '@/lib/gameLogic/flager';
+import { shuffled } from '@/lib/turnOrder';
 import { pushNotice, leftTheGame } from '@/lib/notifications';
 
 // DEFENSIVE: players must be an array (broken shapes have been seen in the DB)
@@ -24,10 +25,7 @@ const GAME = requireGame('flager');
  */
 const STALLED_ROUND_GRACE_MS = 10_000;
 
-const generateFlags = (count: number): string[] => {
-  const shuffled = [...COUNTRY_CODES].sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, count);
-};
+const generateFlags = (count: number): string[] => shuffled(COUNTRY_CODES).slice(0, count);
 
 // Delay before the round starts (ms)
 const START_DELAY = 3000;
@@ -118,6 +116,7 @@ export function useFlagerGame(lobbyId: string | null, userId: string | undefined
       currentRoundIndex: 0,
       roundStartTime: Date.now() + START_DELAY,
       playedSeconds: 0,
+      startedPlayers: currentGs.players.length,
       players: currentGs.players.map(p => ({
           ...p,
           guesses: [],
@@ -387,9 +386,7 @@ export function useFlagerGame(lobbyId: string | null, userId: string | undefined
    * Records this player's match. Keyed by the match — its chain of flags,
    * which no two matches share — so a reload or a leave counts it once.
    *
-   * Played together, the top score wins (a tie wins for everyone on it).
-   * Played alone there is no one to beat, and every solo match used to count
-   * as a win; now it is a win when more than half the flags were named.
+   * Who won is `flagerWinners`, the rule the result screen shows.
    * The length is time spent guessing, not rounds × the round's limit.
    */
   const record = (state: FlagerState, left = false) => {
@@ -398,9 +395,9 @@ export function useFlagerGame(lobbyId: string | null, userId: string | undefined
       const history = me.history || [];
       const guessed = history.filter(h => h.isCorrect).length;
       const rounds = state.targetChain.length;
-      const solo = state.players.length === 1;
-      const top = Math.max(...state.players.map(p => p.score || 0));
-      const won = !left && (solo ? guessed * 2 > rounds : (me.score || 0) >= top);
+      const started = state.startedPlayers ?? state.players.length;
+      const solo = started === 1;
+      const won = !left && flagerWinners(state.players, rounds, started).some(p => p.id === userId);
       const times = history.filter(h => h.isCorrect && typeof h.seconds === 'number').map(h => h.seconds!);
       const fastest = times.length ? Math.min(...times) : null;
       return recordMatch({

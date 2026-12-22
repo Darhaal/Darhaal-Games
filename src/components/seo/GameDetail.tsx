@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { GAMES_CONTENT, type GameContent, type Locale } from '@/content/games';
+import { LISTED_GAMES, type GameContent, type Locale } from '@/content/games';
 import {
   breadcrumbJsonLd,
   faqJsonLd,
@@ -11,12 +11,15 @@ import JsonLd from './JsonLd';
 import PublicShell from './PublicShell';
 import { Accented, CtaPanel, SectionMark } from './accent';
 import SpyfallLocations from './SpyfallLocations';
+import GamePool, { hasPool } from './GamePool';
 
 /**
  * A single game's public page — the main ranking surface.
  *
- * Emits VideoGame, HowTo, FAQPage and BreadcrumbList structured data so the
- * player count, the steps and the questions are all eligible for rich results.
+ * Emits VideoGame, HowTo, FAQPage and BreadcrumbList structured data. Only the
+ * breadcrumb can still show as a rich result: Google retired HowTo results and
+ * keeps FAQ ones for government and health sites (Search Central, Aug 2023).
+ * The rest describes the page to whatever else reads it.
  */
 
 const T = {
@@ -83,12 +86,12 @@ export default function GameDetail({
     game.players.min === game.players.max
       ? `${game.players.min}`
       : `${game.players.min}–${game.players.max}`;
-  const others = GAMES_CONTENT.filter((g) => g.slug !== game.slug);
+  const others = LISTED_GAMES.filter((g) => g.slug !== game.slug);
   // "Играть в «Шпион»" — Russian needs the quotes; English reads fine without.
   const playLabel = locale === 'en' ? `${t.play} ${copy.name}` : `${t.play} «${copy.name}»`;
 
   return (
-    <PublicShell locale={locale}>
+    <PublicShell locale={locale} path={`/games/${game.slug}`}>
       <JsonLd data={videoGameJsonLd(game, locale)} />
       <JsonLd data={howToJsonLd(game, locale)} />
       <JsonLd data={faqJsonLd(game, locale)} />
@@ -114,8 +117,8 @@ export default function GameDetail({
 
         <div className="w-12 h-1.5 rounded-full mb-6" style={{ backgroundColor: game.accent }} aria-hidden />
 
-        <h1 className="text-4xl md:text-6xl font-black tracking-tighter leading-[1.05] text-gray-900">
-          {copy.name}
+        <h1 className="text-4xl md:text-6xl font-black tracking-tighter leading-[1.05] text-gray-900 text-balance">
+          {copy.heading ?? copy.name}
         </h1>
         <p className="mt-5 text-lg text-gray-500 font-medium leading-relaxed">{copy.tagline}</p>
 
@@ -217,6 +220,7 @@ export default function GameDetail({
         </section>
 
         {game.slug === 'spyfall' && <SpyfallLocations locale={locale} />}
+        {hasPool(game.slug) && <GamePool slug={game.slug} locale={locale} />}
 
         <section className="mt-12">
           <h2 className="text-2xl md:text-3xl font-black tracking-tighter text-gray-900">

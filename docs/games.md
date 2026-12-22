@@ -19,9 +19,12 @@ under `src/hooks/`.
 | Songler | Music quiz | `game/songler` | `SonglerGame.tsx` | `useSonglerGame.ts` |
 
 ## 🚩 Flager — Geography quiz
-Guess the country while its flag is gradually revealed through digital noise, with
-pixel-by-pixel comparison unlocking correct fragments. Uses HTML5 Canvas image
-processing and round-based multiplayer sync. Country data: `src/data/flager/countries.ts`.
+The flag is hidden; name any country and the pixels its flag shares with the hidden
+one open. Nothing opens by itself. Uses HTML5 Canvas image
+processing and round-based multiplayer sync. Country data: `src/data/flager/countries.ts`;
+suggestions, closest name first: `src/lib/gameLogic/flagerSearch.ts`. Who won is
+`flagerWinners` in `src/lib/gameLogic/flager.ts`, for the screen, the statistics and
+the series score alike.
 
 ## 💣 Minesweeper — Co-op / Versus
 A multiplayer take on the classic, with a pan/zoom viewport (transform/scale),

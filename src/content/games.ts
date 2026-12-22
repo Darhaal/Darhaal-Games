@@ -48,6 +48,8 @@ export interface GameContentLocale {
   name: string;
   /** One-line hook, used on cards and as the page subtitle */
   tagline: string;
+  /** The page's H1, when the name alone does not say what the game is */
+  heading?: string;
   /** <title> for the detail page (brand suffix appended by the template) */
   metaTitle: string;
   /** <meta name="description"> — aim for 140-160 characters */
@@ -83,9 +85,9 @@ export const GAMES_CONTENT: GameContent[] = [
     locales: {
       ru: {
         ...localeFacts('spyfall', 'ru'),
-        metaTitle: 'Шпион — играть онлайн с друзьями бесплатно',
+        metaTitle: 'Шпион онлайн — игра с друзьями, 330 локаций',
         metaDescription:
-          'Онлайн-игра «Шпион» на 3–12 игроков: все знают локацию, кроме одного. Задавайте вопросы, ищите чужака и голосуйте. Бесплатно, без установки.',
+          'Играйте в «Шпиона» онлайн с друзьями бесплатно: 3–12 игроков, 15 наборов, 330 локаций с ролями — весь список на странице. Без установки и регистрации.',
         intro: [
           'Шпион — это разговорная игра на дедукцию и блеф. В начале раунда все участники получают одну и ту же локацию и личную роль внутри неё. Все, кроме одного: шпион не знает, где оказалась компания, и должен это выяснить, не привлекая к себе внимания.',
           'Игроки по очереди задают друг другу вопросы. Вопрос должен быть достаточно конкретным, чтобы поймать шпиона на незнании, но достаточно расплывчатым, чтобы не выдать локацию самому шпиону. Именно это противоречие и делает партию напряжённой.',
@@ -134,14 +136,18 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'Что делать шпиону, если он угадал локацию?',
             a: 'Шпион может назвать локацию и досрочно закончить раунд в свою пользу. Ошибка означает поражение, поэтому спешить не стоит.'
+          },
+          {
+            q: 'Это официальная Spyfall?',
+            a: 'Нет. Настольную Spyfall придумал Александр Ушан, а выпускает её Hobby World. Это бесплатная онлайн-игра по тем же правилам, с издательством она не связана.'
           }
         ]
       },
       en: {
         ...localeFacts('spyfall', 'en'),
-        metaTitle: 'Spyfall — play online with friends for free',
+        metaTitle: 'Spyfall online with friends — 330 locations',
         metaDescription:
-          'Play Spyfall online with 3–12 players: everyone knows the location except one. Ask questions, expose the outsider, vote. Free, no download.',
+          'Play Spyfall online with friends for free: 3–12 players, 15 packs and 330 locations with roles — the full list is on the page. No download, no sign-up.',
         intro: [
           'Spyfall is a conversation game built on deduction and bluffing. At the start of a round every player receives the same location and a personal role within it. Everyone except one: the spy has no idea where the group is and has to work it out without drawing attention.',
           'Players take turns questioning each other. A good question is specific enough to catch someone who does not know the location, yet vague enough not to hand that location to the spy. That tension is what makes each round tense.',
@@ -190,14 +196,18 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'What happens if the spy guesses the location?',
             a: 'The spy can name the location to end the round early and win it. Guessing wrong loses the round, so timing matters.'
+          },
+          {
+            q: 'Is this the official Spyfall?',
+            a: 'No. The tabletop Spyfall was designed by Alexander Ushan and is published by Hobby World. This is a free online game by the same rules, not affiliated with the publisher.'
           }
         ]
       },
       uk: {
         ...localeFacts('spyfall', 'uk'),
-        metaTitle: 'Шпигун — грати онлайн із друзями безкоштовно',
+        metaTitle: 'Шпигун онлайн — гра з друзями, 330 локацій',
         metaDescription:
-          'Онлайн-гра «Шпигун» на 3–12 гравців: усі знають локацію, крім одного. Ставте запитання, шукайте чужинця й голосуйте. Безкоштовно, без встановлення.',
+          'Грайте в «Шпигуна» онлайн із друзями безкоштовно: 3–12 гравців, 15 наборів, 330 локацій із ролями — увесь список на сторінці. Без встановлення й реєстрації.',
         intro: [
           'Шпигун — це розмовна гра на дедукцію й блеф. На початку раунду всі учасники отримують ту саму локацію й особисту роль у ній. Усі, крім одного: шпигун не знає, де опинилася компанія, і має це з’ясувати, не привертаючи до себе уваги.',
           'Гравці по черзі ставлять одне одному запитання. Запитання має бути досить конкретним, щоб спіймати шпигуна на незнанні, але досить розмитим, щоб не видати локацію самому шпигунові. Саме ця суперечність і робить партію напруженою.',
@@ -246,6 +256,10 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'Що робити шпигунові, якщо він вгадав локацію?',
             a: 'Шпигун може назвати локацію й достроково завершити раунд на свою користь. Помилка означає поразку, тож поспішати не варто.'
+          },
+          {
+            q: 'Це офіційна Spyfall?',
+            a: 'Ні. Настільну Spyfall придумав Олександр Ушан, а видає її Hobby World. Це безкоштовна онлайн-гра за тими самими правилами, з видавництвом вона не пов’язана.'
           }
         ]
       }
@@ -432,172 +446,199 @@ export const GAMES_CONTENT: GameContent[] = [
     locales: {
       ru: {
         ...localeFacts('flager', 'ru'),
-        metaTitle: 'Флагер — викторина «угадай флаг»',
+        heading: 'Флагер: угадай флаг с друзьями',
+        metaTitle: 'Флагер — угадай флаг онлайн с друзьями',
         metaDescription:
-          'Географическая викторина на флаги с механикой Pixel Match: флаг проявляется постепенно, чем раньше ответишь — тем больше очков. Соло и до 20 игроков.',
+          'Викторина: назовите страну, и на скрытом флаге откроются совпавшие цвета. 245 флагов, в одиночку или до 20 игроков по ссылке. Бесплатно, можно играть гостем.',
         intro: [
-          'Флагер — викторина на знание флагов стран мира. Флаг не показывают целиком: он проявляется пиксель за пикселем, и чем раньше вы его узнаете, тем больше очков получите за раунд.',
-          'Механика Pixel Match превращает обычный тест в гонку интуиции. Опытный игрок ловит страну по паре характерных цветовых пятен, новичок дожидается узнаваемого силуэта — и оба остаются в игре.',
-          'Играть можно в одиночку, тренируя географию, или компанией до двадцати человек: все получают одну и ту же цепочку флагов, а очки суммируются по раундам.'
+          'Флагер — онлайн-викторина по флагам стран мира. Флаг скрыт и сам не проявляется: его открывают ваши догадки. Назовите любую страну, и игра сравнит её флаг с загаданным. Там, где цвета совпали, картинка откроется.',
+          'Поэтому неверный ответ здесь тоже помогает. Загадана Франция, вы называете Италию — и видите белую и красную полосы, две трети флага. Осталось вспомнить, у кого слева не зелёный.',
+          'Играть можно одному или компанией до 20 человек. Друзья заходят по ссылке, все угадывают одни и те же флаги, очки складываются по раундам. Устанавливать ничего не нужно, а войти можно гостем.'
         ],
         howToPlay: [
-          'Выберите количество раундов и длительность каждого из них.',
-          'Смотрите, как флаг постепенно проявляется из пикселей.',
-          'Начните вводить название страны — подсказки появятся сразу под полем.',
-          'Выбирайте подсказку стрелками и Tab или введите ответ целиком.',
-          'Отвечайте как можно раньше: скорость напрямую влияет на количество очков.',
-          'После раунда видно правильный ответ и счёт всех игроков, а после всех раундов — итоговая таблица.'
+          'Создайте комнату: от 1 до 20 раундов, на каждый от 15 секунд до 5 минут. Позовите друзей по ссылке или играйте один.',
+          'Назовите любую страну. До первой догадки поле остаётся чёрным.',
+          'Начните вводить название и выберите страну из подсказок: стрелками и Enter, клавишей Tab или мышью. Искать можно по-русски, по-украински и по-английски.',
+          'Посмотрите, что открылось: видны только те места, где цвет названного флага совпал с загаданным.',
+          'Продолжайте называть страны, пока не узнаете флаг. На раунд даётся 10 попыток.',
+          'После раунда игра покажет верный ответ, а после последнего — итоговую таблицу.'
         ],
         features: [
-          'Более двухсот стран и территорий',
-          'Механика постепенного проявления Pixel Match',
-          'Автодополнение с управлением с клавиатуры',
-          'Соло-тренировка и мультиплеер до двадцати игроков',
-          'Настраиваемое число раундов и таймер',
-          'История ответов и точность в статистике'
+          '245 флагов: все 193 страны ООН и ещё 52 страны и территории',
+          'Неверный ответ тоже открывает совпавшие цвета',
+          'Подсказки с миниатюрами флагов и поиск на трёх языках',
+          'В одиночку или до 20 игроков в одной комнате',
+          'От 1 до 20 раундов, таймер от 15 секунд до 5 минут',
+          'Лучший счёт, победы и достижения в статистике'
         ],
         strategy: [
-          'Смотрите на цвета раньше, чем на рисунок. Сочетание полос сужает круг до нескольких стран задолго до того, как флаг проявится.',
-          'Учите флаги группами: скандинавские кресты, панарабские и панафриканские цвета, британские кантоны. Внутри группы отличие обычно в одной детали.',
-          'Начинайте вводить ответ, как только появилась догадка — подсказки отфильтруют похожие названия быстрее, чем вы вспомните точное написание.',
-          'Не тяните до полного проявления: очки убывают со временем, и уверенный ответ на середине выгоднее идеального в конце.',
-          'Ошибка стоит попытки, но не очков. Если вариантов два — лучше проверить оба, чем ждать.',
+          'Первая догадка всегда вслепую, поэтому пусть она будет проверкой, а не ответом. Трёхцветный флаг сразу покажет, есть ли у загаданного такие же полосы.',
+          'Смотрите и на то, что не открылось. Если после Италии правая треть осталась чёрной, похожего красного справа нет.',
+          'Оттенок важен. Индонезия открывает только половину флага Монако: белая полоса совпадает, а красный у них разный.',
+          'Следите за временем. Секунда стоит 10 очков, лишняя попытка — 50, поэтому пять секунд раздумий стоят столько же, сколько ещё одна попытка.',
+          'Флаг открылся целиком, вы его назвали, а раунд продолжается? Загадан двойник. После Румынии назовите Чад, после Норвегии — остров Буве, после Франции — Сен-Мартен: по правилу игры их цвета совпадают полностью.'
         ],
         mistakes: [
-          'Ждут «стопроцентной» картинки и теряют больше очков, чем стоила бы ошибка.',
-          'Путают похожие пары — Чад и Румыния, Индонезия и Монако, Нидерланды и Люксембург. Их стоит выучить отдельно.',
-          'Печатают название целиком вместо того, чтобы выбрать из подсказок.',
+          'Ждут, что флаг проявится сам. Без догадок поле остаётся чёрным, а очки убывают.',
+          'Называют похожие флаги подряд. Те же цвета на тех же местах ничего нового не откроют.',
+          'Нажимают Enter, не глядя на список. Ответом становится выделенная подсказка, а не набранный текст.'
         ],
         faq: [
           {
+            q: 'Как играть во Флагер с друзьями?',
+            a: 'Создайте комнату и отправьте друзьям ссылку: в одну комнату помещается до 20 человек. Все получают одни и те же флаги в одном порядке и угадывают их одновременно.'
+          },
+          {
+            q: 'Можно ли играть в одиночку?',
+            a: 'Да, игра запускается и с одним игроком: те же раунды, таймер и подсчёт очков. Лучший счёт сохраняется в статистике.'
+          },
+          {
             q: 'Как начисляются очки?',
-            a: 'Чем меньше пикселей открылось к моменту верного ответа, тем больше очков за раунд. За ошибку очки не снимаются, но время идёт.'
+            a: 'За угаданный флаг дают до 1000 очков: минус 10 за каждую секунду и минус 50 за каждую попытку после первой, но не меньше 10. За неугаданный флаг очков нет.'
           },
           {
-            q: 'Сколько стран в игре?',
-            a: 'В базе более двухсот стран и территорий, включая редко встречающиеся флаги.'
-          },
-          {
-            q: 'Можно ли тренироваться в одиночку?',
-            a: 'Да, соло-режим доступен всегда и ведёт отдельную статистику точности.'
+            q: 'Сколько флагов в игре?',
+            a: '245: флаги всех 193 стран — членов ООН и ещё 52 стран и территорий, от Гренландии до Антарктиды.'
           },
           {
             q: 'Нужно ли писать название без ошибок?',
-            a: 'Достаточно начать вводить название и выбрать нужный вариант из подсказок — опечатки не помешают.'
+            a: 'Да, но целиком его вводить не обязательно: начните и выберите страну из подсказок. С опечаткой страна не найдётся.'
+          },
+          {
+            q: 'Чем Флагер отличается от обычной викторины по флагам?',
+            a: 'Обычно флаг показывают целиком и предлагают выбрать ответ. Здесь он скрыт, а каждая названная страна открывает на нём то, что совпало по цвету, так что вычислить можно даже незнакомый флаг.'
           }
         ]
       },
       en: {
         ...localeFacts('flager', 'en'),
-        metaTitle: 'Flager — guess the country flag quiz online',
+        heading: 'Flager: guess the flag with friends',
+        metaTitle: 'Flager — guess the flag game with friends',
         metaDescription:
-          'A flag quiz with a Pixel Match twist: the flag resolves gradually and answering earlier scores higher. Play solo or with up to twenty players.',
+          'A flag quiz: name any country to reveal the matching colours of the hidden flag. 245 flags, solo or up to 20 players by link. Free, and you can play as a guest.',
         intro: [
-          'Flager is a quiz about the flags of the world. The flag is never shown outright — it resolves pixel by pixel, and the sooner you recognise it, the more points the round is worth.',
-          'The Pixel Match mechanic turns a plain test into a race of intuition. Experienced players catch a country from a couple of characteristic colour patches, newcomers wait for a recognisable shape, and both stay in the game.',
-          'Play solo to drill your geography, or with up to twenty people: everyone gets the same chain of flags and points accumulate across rounds.'
+          'Flager is an online quiz about the flags of the world. The flag is hidden and never appears by itself: your guesses reveal it. Name any country, and the game compares its flag with the hidden one. Wherever the colours match, the picture shows through.',
+          'So a wrong answer helps too. Say the hidden flag is France and you name Italy: the white and red stripes appear, two thirds of the flag. Now you only have to remember whose left stripe is not green.',
+          'Play alone or in a group of up to 20. Friends join by link, everyone guesses the same flags, and points add up over the rounds. There is nothing to install, and you can join as a guest.'
         ],
         howToPlay: [
-          'Choose how many rounds to play and how long each one lasts.',
-          'Watch the flag emerge gradually from the pixels.',
-          'Start typing a country name — suggestions appear right below the field.',
-          'Pick a suggestion with the arrow keys and Tab, or type the full answer.',
-          'Answer as early as you can: speed feeds directly into your score.',
-          'After each round the answer is shown with everyone\'s score, and after the last one, the final table.'
+          'Create a room: 1 to 20 rounds, 15 seconds to 5 minutes each. Invite friends with the link or play alone.',
+          'Name any country. Until the first guess the flag stays black.',
+          'Start typing the name and pick the country from the suggestions with the arrow keys and Enter, with Tab or with the mouse. You can search in English, Russian and Ukrainian.',
+          'Look at what has appeared: you see only the places where the flag you named has the same colour as the hidden one.',
+          'Keep naming countries until you recognise the flag. You have 10 guesses per round.',
+          'After each round the game shows the right answer, and after the last one the final table.'
         ],
         features: [
-          'Over two hundred countries and territories',
-          'Gradual Pixel Match reveal',
-          'Autocomplete with full keyboard control',
-          'Solo practice and multiplayer for up to twenty',
-          'Configurable round count and timer',
-          'Answer history and accuracy tracking'
+          '245 flags: all 193 UN members and 52 more countries and territories',
+          'Wrong answers reveal matching colours too',
+          'Suggestions with small flags, and search in three languages',
+          'Alone or with up to 20 players in one room',
+          '1 to 20 rounds, with a timer from 15 seconds to 5 minutes',
+          'Best score, wins and achievements in your statistics'
         ],
         strategy: [
-          'Read the colours before the shapes. A stripe combination narrows the field to a handful of countries long before the flag resolves.',
-          'Learn flags in families: Nordic crosses, pan-Arab and pan-African palettes, British cantons. Within a family the difference is usually one detail.',
-          'Start typing the moment you have a guess — the suggestions filter lookalike names faster than you can recall the exact spelling.',
-          'Do not wait for a full reveal: points decay with time, and a confident answer halfway through beats a perfect one at the end.',
-          'A wrong guess costs an attempt, not points. With two candidates, test both rather than stalling.',
+          'The first guess is always blind, so treat it as a test, not an answer. A three-coloured flag shows at once whether the hidden one has the same stripes.',
+          'Look at what stayed black, too. If the right third is still black after Italy, there is no similar red on the right.',
+          'Shades matter. Indonesia reveals only half of the flag of Monaco: the white stripe matches, but the reds are different.',
+          'Watch the clock. A second costs 10 points and an extra guess 50, so five seconds of thinking cost as much as one more guess.',
+          'The whole flag is showing, you have named it, but the round goes on? The hidden flag is its twin. After Romania, try Chad; after Norway, Bouvet Island; after France, Saint Martin: by the rule of the game their colours match completely.'
         ],
         mistakes: [
-          'Waiting for a certain image and losing more points than a wrong guess would have cost.',
-          'Confusing the classic lookalikes — Chad and Romania, Indonesia and Monaco, the Netherlands and Luxembourg. Learn those pairs deliberately.',
-          'Typing the full name instead of picking from the suggestions.',
+          'Waiting for the flag to appear by itself. Without guesses the flag stays black while the points run down.',
+          'Naming similar flags one after another. The same colours in the same places reveal nothing new.',
+          'Pressing Enter without looking at the list. The highlighted suggestion becomes your answer, not the text you typed.'
         ],
         faq: [
           {
-            q: 'How is scoring calculated?',
-            a: 'The fewer pixels revealed when you answer correctly, the more the round is worth. A wrong guess costs no points, but the clock keeps running.'
+            q: 'How do I play Flager with friends?',
+            a: 'Create a room and send your friends the link: up to 20 people fit in one room. Everyone gets the same flags in the same order and guesses them at the same time.'
           },
           {
-            q: 'How many countries are included?',
-            a: 'More than two hundred countries and territories, including plenty of rarely seen flags.'
+            q: 'Can I play alone?',
+            a: 'Yes, you can start a game on your own: the same rounds, timer and scoring. Your best score is kept in your statistics.'
           },
           {
-            q: 'Can I practise on my own?',
-            a: 'Yes, solo mode is always available and keeps its own accuracy statistics.'
+            q: 'How is the score calculated?',
+            a: 'A guessed flag is worth up to 1,000 points: minus 10 for every second and minus 50 for every guess after the first, but never less than 10. A flag you do not guess is worth nothing.'
           },
           {
-            q: 'Do I have to spell the name perfectly?',
-            a: 'No. Start typing and pick the right option from the suggestions — typos will not block you.'
+            q: 'How many flags are in the game?',
+            a: '245: the flags of all 193 members of the United Nations and of 52 more countries and territories, from Greenland to Antarctica.'
+          },
+          {
+            q: 'Do I have to spell the name correctly?',
+            a: 'Yes, but you do not have to type all of it: start the name and pick the country from the suggestions. A name with a typo will not be found.'
+          },
+          {
+            q: 'How is Flager different from an ordinary flag quiz?',
+            a: 'An ordinary quiz shows you the whole flag and a few answers to choose from. Here the flag is hidden and every country you name reveals the parts that match in colour, so you can work out even a flag you have never seen.'
           }
         ]
       },
       uk: {
         ...localeFacts('flager', 'uk'),
-        metaTitle: 'Флагер — вікторина «вгадай прапор»',
+        heading: 'Флагер: вгадай прапор із друзями',
+        metaTitle: 'Флагер — вгадай прапор онлайн із друзями',
         metaDescription:
-          'Географічна вікторина на прапори з механікою Pixel Match: прапор проявляється поступово, що раніше відповіси — то більше очок. Соло й до 20 гравців.',
+          'Вікторина: назвіть країну, і на прихованому прапорі відкриються кольори, що збіглися. 245 прапорів, соло або до 20 гравців. Безкоштовно, можна грати гостем.',
         intro: [
-          'Флагер — вікторина на знання прапорів країн світу. Прапор не показують повністю: він проявляється піксель за пікселем, і що раніше ви його впізнаєте, то більше очок отримаєте за раунд.',
-          'Механіка Pixel Match перетворює звичайний тест на перегони інтуїції. Досвідчений гравець ловить країну за парою характерних кольорових плям, новачок чекає на впізнаваний силует — і обидва залишаються в грі.',
-          'Грати можна самому, тренуючи географію, або компанією до двадцяти людей: усі отримують той самий ланцюжок прапорів, а очки підсумовуються за раундами.'
+          'Флагер — онлайн-вікторина про прапори країн світу. Прапор прихований і сам не проявляється: його відкривають ваші здогадки. Назвіть будь-яку країну, і гра порівняє її прапор із загаданим. Там, де кольори збіглися, картинка відкриється.',
+          'Тому неправильна відповідь тут теж допомагає. Загадано Францію, ви називаєте Італію — і бачите білу та червону смуги, дві третини прапора. Лишилося згадати, у кого ліворуч не зелений.',
+          'Грати можна самому або компанією до 20 людей. Друзі заходять за посиланням, усі вгадують ті самі прапори, очки підсумовуються за раундами. Встановлювати нічого не треба, а ввійти можна гостем.'
         ],
         howToPlay: [
-          'Оберіть кількість раундів і тривалість кожного з них.',
-          'Дивіться, як прапор поступово проявляється з пікселів.',
-          'Почніть вводити назву країни — підказки з’являться одразу під полем.',
-          'Обирайте підказку стрілками й Tab або введіть відповідь повністю.',
-          'Відповідайте якомога раніше: швидкість безпосередньо впливає на кількість очок.',
-          'Після раунду видно правильну відповідь і рахунок усіх гравців, а після всіх раундів — підсумкову таблицю.'
+          'Створіть кімнату: від 1 до 20 раундів, на кожен від 15 секунд до 5 хвилин. Покличте друзів за посиланням або грайте самі.',
+          'Назвіть будь-яку країну. До першої здогадки поле лишається чорним.',
+          'Почніть вводити назву й оберіть країну з підказок: стрілками та Enter, клавішею Tab або мишею. Шукати можна українською, англійською та російською.',
+          'Подивіться, що відкрилося: видно лише ті місця, де колір названого прапора збігся із загаданим.',
+          'Продовжуйте називати країни, доки не впізнаєте прапор. На раунд дається 10 спроб.',
+          'Після раунду гра покаже правильну відповідь, а після останнього — підсумкову таблицю.'
         ],
         features: [
-          'Понад двісті країн і територій',
-          'Механіка поступового проявлення Pixel Match',
-          'Автодоповнення з керуванням із клавіатури',
-          'Соло-тренування й мультиплеєр до двадцяти гравців',
-          'Налаштовувана кількість раундів і таймер',
-          'Історія відповідей і точність у статистиці'
+          '245 прапорів: усі 193 країни ООН і ще 52 країни й території',
+          'Неправильна відповідь теж відкриває кольори, що збіглися',
+          'Підказки з мініатюрами прапорів і пошук трьома мовами',
+          'Соло або до 20 гравців в одній кімнаті',
+          'Від 1 до 20 раундів, таймер від 15 секунд до 5 хвилин',
+          'Найкращий рахунок, перемоги й досягнення у статистиці'
         ],
         strategy: [
-          'Дивіться на кольори раніше, ніж на малюнок. Поєднання смуг звужує коло до кількох країн задовго до того, як прапор проявиться.',
-          'Вчіть прапори групами: скандинавські хрести, панарабські й панафриканські кольори, британські кантони. Усередині групи відмінність зазвичай в одній деталі.',
-          'Починайте вводити відповідь, щойно з’явилася здогадка, — підказки відфільтрують схожі назви швидше, ніж ви згадаєте точне написання.',
-          'Не чекайте повного проявлення: очки зменшуються з часом, і впевнена відповідь посередині вигідніша за ідеальну наприкінці.',
-          'Помилка коштує спроби, але не очок. Якщо варіантів два — краще перевірити обидва, ніж чекати.',
+          'Перша здогадка завжди наосліп, тож нехай вона буде перевіркою, а не відповіддю. Триколірний прапор одразу покаже, чи є в загаданого такі самі смуги.',
+          'Дивіться й на те, що не відкрилося. Якщо після Італії права третина лишилася чорною, схожого червоного праворуч немає.',
+          'Відтінок важливий. Індонезія відкриває лише половину прапора Монако: біла смуга збігається, а червоний у них різний.',
+          'Стежте за часом. Секунда коштує 10 очок, зайва спроба — 50, тож п’ять секунд роздумів коштують стільки ж, скільки ще одна спроба.',
+          'Прапор відкрився повністю, ви його назвали, а раунд триває? Загадано двійника. Після Румунії назвіть Чад, після Норвегії — острів Буве, після Франції — Сен-Мартен: за правилом гри їхні кольори збігаються повністю.'
         ],
         mistakes: [
-          'Чекають на «стовідсоткову» картинку й втрачають більше очок, ніж коштувала б помилка.',
-          'Плутають схожі пари — Чад і Румунію, Індонезію й Монако, Нідерланди й Люксембург. Їх варто вивчити окремо.',
-          'Друкують назву повністю замість того, щоб обрати з підказок.',
+          'Чекають, що прапор проявиться сам. Без здогадок поле лишається чорним, а очки зменшуються.',
+          'Називають схожі прапори поспіль. Ті самі кольори на тих самих місцях нічого нового не відкриють.',
+          'Натискають Enter, не дивлячись на список. Відповіддю стає виділена підказка, а не набраний текст.'
         ],
         faq: [
           {
+            q: 'Як грати у Флагер із друзями?',
+            a: 'Створіть кімнату й надішліть друзям посилання: в одній кімнаті вміщується до 20 людей. Усі отримують ті самі прапори в тому самому порядку й вгадують їх одночасно.'
+          },
+          {
+            q: 'Чи можна грати самому?',
+            a: 'Так, гра запускається і з одним гравцем: ті самі раунди, таймер і підрахунок очок. Найкращий рахунок зберігається у статистиці.'
+          },
+          {
             q: 'Як нараховуються очки?',
-            a: 'Що менше пікселів відкрилося на момент правильної відповіді, то більше очок за раунд. За помилку очки не знімаються, але час іде.'
+            a: 'За вгаданий прапор дають до 1000 очок: мінус 10 за кожну секунду й мінус 50 за кожну спробу після першої, але не менше ніж 10. За невгаданий прапор очок немає.'
           },
           {
-            q: 'Скільки країн у грі?',
-            a: 'У базі понад двісті країн і територій, зокрема рідкісні прапори.'
-          },
-          {
-            q: 'Чи можна тренуватися самому?',
-            a: 'Так, соло-режим доступний завжди й веде окрему статистику точності.'
+            q: 'Скільки прапорів у грі?',
+            a: '245: прапори всіх 193 країн — членів ООН і ще 52 країн і територій, від Гренландії до Антарктиди.'
           },
           {
             q: 'Чи треба писати назву без помилок?',
-            a: 'Досить почати вводити назву й обрати потрібний варіант із підказок — одруківки не завадять.'
+            a: 'Так, але повністю її вводити не обов’язково: почніть і оберіть країну з підказок. З одруківкою країна не знайдеться.'
+          },
+          {
+            q: 'Чим Флагер відрізняється від звичайної вікторини про прапори?',
+            a: 'Зазвичай прапор показують повністю й пропонують обрати відповідь. Тут він прихований, а кожна названа країна відкриває на ньому те, що збіглося за кольором, тож розгадати можна навіть незнайомий прапор.'
           }
         ]
       }
@@ -839,6 +880,10 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'Когда переворот обязателен?',
             a: 'Как только у вас накопилось десять монет и больше — в этот ход вы обязаны совершить переворот.'
+          },
+          {
+            q: 'Это официальная Coup?',
+            a: 'Нет. Настольную Coup придумал Рикки Тахта, её издали La Mame Games и Indie Boards & Cards. Это бесплатная онлайн-игра по тем же правилам, с издателями она не связана.'
           }
         ]
       },
@@ -896,6 +941,10 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'When is a coup mandatory?',
             a: 'The moment you hold ten coins or more, you must launch a coup on that turn.'
+          },
+          {
+            q: 'Is this the official Coup?',
+            a: 'No. The tabletop Coup was designed by Rikki Tahta and published by La Mame Games and Indie Boards & Cards. This is a free online game by the same rules, not affiliated with the publishers.'
           }
         ]
       },
@@ -953,6 +1002,10 @@ export const GAMES_CONTENT: GameContent[] = [
           {
             q: 'Коли переворот обов’язковий?',
             a: 'Щойно у вас накопичилося десять монет і більше — цього ходу ви мусите здійснити переворот.'
+          },
+          {
+            q: 'Це офіційна Coup?',
+            a: 'Ні. Настільну Coup придумав Ріккі Тахта, її видали La Mame Games та Indie Boards & Cards. Це безкоштовна онлайн-гра за тими самими правилами, з видавцями вона не пов’язана.'
           }
         ]
       }
@@ -2081,7 +2134,28 @@ export const GAMES_CONTENT: GameContent[] = [
  */
 export const CONTENT_REVISION = '2026-10-07';
 
-/** Every public game slug, in the order they should appear on the hub page. */
+/** Game pages rewritten since, each with its own date: the rest did not change. */
+const GAME_REVISIONS: Record<string, string> = {
+  spyfall: '2026-12-21',
+  flager: '2026-12-22',
+  coup: '2026-12-21',
+  wikiler: '2026-12-21',
+  timler: '2026-12-21',
+  songler: '2026-12-21'
+};
+
+/** A game page's `lastmod`. */
+export const gameRevision = (slug: string): string => GAME_REVISIONS[slug] ?? CONTENT_REVISION;
+
+/** The game the public pages put forward: it opens the lists on / and /games. */
+export const FLAGSHIP: GameId = 'flager';
+
+/** Every game, flagship first — the order of the public lists. */
+export const LISTED_GAMES = [...GAMES_CONTENT].sort(
+  (a, b) => Number(b.slug === FLAGSHIP) - Number(a.slug === FLAGSHIP)
+);
+
+/** Every public game slug, in the registry's order. */
 export const GAME_SLUGS = GAMES_CONTENT.map((g) => g.slug);
 
 /** Look up a game by slug; returns undefined for unknown slugs (→ notFound). */
@@ -2302,7 +2376,7 @@ export const HUB_CONTENT: Record<Locale, HubCopy> = {
     choose: [
       {
         title: 'Большой компанией',
-        body: 'Шпион — единственная игра здесь, которая тем лучше, чем больше людей: от пяти до двенадцати. Ей не нужна ни реакция, ни знания, только разговор, поэтому играть могут все сразу и вперемешку по возрасту.'
+        body: 'Шпион — единственная игра здесь, которая тем лучше, чем больше людей: от пяти до двенадцати. Ей не нужна ни реакция, ни знания, только разговор, поэтому играть могут все сразу и вперемешку по возрасту. Если вас больше двенадцати, берите Флагер: одни и те же флаги угадывают до двадцати человек.'
       },
       {
         title: 'Вдвоём',
@@ -2349,7 +2423,7 @@ export const HUB_CONTENT: Record<Locale, HubCopy> = {
     choose: [
       {
         title: 'For a large group',
-        body: 'Spyfall is the only game here that gets better the more people join — five to twelve. It needs no reflexes and no knowledge, just conversation, so a mixed group can all play at once.'
+        body: 'Spyfall is the only game here that gets better the more people join — five to twelve. It needs no reflexes and no knowledge, just conversation, so a mixed group can all play at once. For more than twelve, take Flager: up to twenty people guess the same flags.'
       },
       {
         title: 'For two',
@@ -2396,7 +2470,7 @@ export const HUB_CONTENT: Record<Locale, HubCopy> = {
     choose: [
       {
         title: 'Великою компанією',
-        body: 'Шпигун — єдина гра тут, яка тим краща, чим більше людей: від п’яти до дванадцяти. Їй не потрібна ні реакція, ні знання, лише розмова, тому грати можуть усі одразу й упереміш за віком.'
+        body: 'Шпигун — єдина гра тут, яка тим краща, чим більше людей: від п’яти до дванадцяти. Їй не потрібна ні реакція, ні знання, лише розмова, тому грати можуть усі одразу й упереміш за віком. Якщо вас більше дванадцяти, беріть Флагер: ті самі прапори вгадують до двадцяти людей.'
       },
       {
         title: 'Удвох',

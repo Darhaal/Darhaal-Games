@@ -46,6 +46,17 @@ describe('winnersOf', () => {
     expect(winnersOf('flager', finished({ players: [{ id: 'a', score: 0 }] }))).toEqual([]);
   });
 
+  it('gives a Flager match played alone only for more than half of the flags', () => {
+    const alone = (right: number) => finished({
+      targetChain: ['FR', 'DE', 'IT'],
+      startedPlayers: 1,
+      players: [{ id: 'a', score: 700, history: [0, 1, 2].map((i) => ({ isCorrect: i < right })) }]
+    });
+
+    expect(winnersOf('flager', alone(1))).toEqual([]);
+    expect(winnersOf('flager', alone(2))).toEqual(['a']);
+  });
+
   it('finds no winner in a match still being played', () => {
     // This is what stops a room being counted twice, or counted early.
     for (const game of GAME_IDS) {

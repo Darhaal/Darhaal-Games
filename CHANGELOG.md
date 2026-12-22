@@ -9,6 +9,83 @@ milestone, **minor** = new game mode / feature, **patch** = fixes & improvements
 
 ## [Unreleased]
 
+## [2.15.7] — 2026-12-21 (patch)
+
+### Added
+- **The public game pages show what is in the games.** Timler's page counts
+  its photos by decade and its paintings by era, Wikiler's its articles by
+  topic, Songler's its songs by category, each in the page's language.
+  Spyfall's page opens the twenty roles of every location in the Classic
+  pack. The numbers come from the pools themselves, and a test fails when a
+  rebuilt pool and the page disagree.
+- **Flager's page shows how the game works and which flags look alike.** It
+  draws one guess, counts the 245 flags by continent and lists the 11 pairs
+  that match by at least 95% under the game's own rule.
+- Spyfall's and Coup's pages say who made the tabletop games and that this
+  site is not affiliated with them.
+
+### Changed
+- Spyfall's title and description in search name its 330 locations.
+- **Flager comes first** in the lists of games on the home page and /games, and
+  its title, heading, tagline and description say what the game is.
+- **A new link preview for the home page.** Shared links to
+  games.okhten.com (and /ru, /uk) now unfold into a picture of the boards —
+  Reversi, Minesweeper, Wall Rush, Battleship, Dots & Boxes and Flager's
+  flags — with the name and the tagline in the page's language, instead of a
+  dark card with text. Game pages keep their own cards.
+
+### Fixed
+- **Flager answers with the country you typed.** Enter sent the first country
+  that contained the text: «Судан» gave South Sudan, "Russia" gave Belarus,
+  «ОАЭ» gave Saudi Arabia. The closest name now comes first, and a country
+  already tried is no longer answered with its namesake.
+- Flager finds the usual spellings: without hyphens, accents or apostrophes,
+  and by names such as «Бирма», Vatican or Great Britain.
+- Every flag is now equally likely in Flager. The old shuffle dealt some of
+  them several times as often as others.
+- Flager's result screen, the statistics and the series score agree. Played
+  alone, a win is more than half of the flags, and the screen now says so; a
+  match in which nobody scored has no winner; the leader of a match keeps the
+  win when the rivals walk out; and a defeat no longer plays the victory tune.
+- Flager's accuracy no longer counts the last round twice.
+- A flag picture that fails to load in Flager is asked for again, and after
+  that there is a button to retry; the round used to stay on a spinner.
+- The cursor returns to Flager's answer field when a round opens and after a
+  suggestion is clicked.
+- **Flager's page described another game.** It said the flag appears by itself,
+  a mistake costs no points and typos do not matter. It now follows the real
+  rules: guesses open the flag, an extra one costs 50 points, a second costs 10.
+- The language links on a game's page, the privacy policy and the changelog led
+  to the list of games; they now open the same page in the other language.
+- **Links to /games, /privacy and /changelog unfolded without a picture.** They
+  now use the home page's.
+- The sitemap dates each game page by its own last change, and a game's
+  structured data points at its own picture instead of the site's logo.
+- **Google Analytics credited most visits to "accounts.google.com".** On
+  20 Nov it was 8 of the day's 12 sessions, all "Referral": the Google sign-in
+  page a visitor comes back through, and a referrer the page kept reporting
+  for later visits in the same tab. The sign-in page is no longer a source,
+  and a page load's referrer goes to its first visit only.
+- **Google Analytics showed no new users, no engaged sessions and every visit
+  as "Unassigned".** The server forwarded events over the Measurement
+  Protocol, which may not carry the first-visit, session-start and
+  engaged-session markers GA builds those figures from; `campaign_details`
+  (2.15.5) did not fill the channel either (GA, 16 Nov). It now sends each
+  event in gtag's own wire format (`/g/collect`) with those markers, the
+  landing address it builds itself and the referring site as an origin. The
+  browser still loads nothing from Google, no Google cookie is set and no IP
+  address or browser string is forwarded. The separate `new_visitor` event is
+  gone: GA counts new users itself now.
+- **Google profile photos never showed as avatars.** A Google sign-in stores
+  its photo (`lh3.googleusercontent.com`) as the avatar, and that host was not
+  allowed in the image optimizer, which answered 400 — a blank avatar on the
+  home screen, in lobbies, in games and in settings for most accounts.
+- **Googlebot spent a quarter of its visits on copies of the home page.**
+  Every game page's Play links to `/?returnUrl=/create?game=…`; `nofollow`
+  did not keep Google away, and on 12 Nov ten of its forty page fetches here
+  went to those copies instead of game pages. robots.txt now disallows
+  `/*?returnUrl=`.
+
 ## [2.15.6] — 2026-11-16 (patch)
 
 ### Changed

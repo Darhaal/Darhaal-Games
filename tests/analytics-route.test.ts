@@ -7,16 +7,18 @@ import { GET, POST } from '@/app/api/analytics/route';
  * This is the test that matters. Four releases went out believing the room
  * id had stopped reaching Google, each time on the strength of a check that
  * could not see the requests that mattered. Here the request is the thing
- * under test: the payload is inspected directly, so there is nothing to miss.
+ * under test: the outgoing hit is inspected directly, so there is nothing to
+ * miss.
  */
 
-const GA_HOST = 'google-analytics.com';
+const GA_COLLECT = 'https://www.google-analytics.com/g/collect';
 
-let sent: { url: string; body: unknown }[] = [];
+let sent: { url: string; init?: RequestInit }[] = [];
 
-const post = (payload: unknown) =>
+const post = (payload: unknown, headers: Record<string, string> = {}) =>
   POST(new Request('https://games.okhten.com/api/analytics', {
     method: 'POST',
+    headers,
     body: JSON.stringify(payload)
   }));
 
@@ -37,8 +39,8 @@ const validEvent = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   sent = [];
   vi.stubEnv('GA_API_SECRET', 'test-secret');
-  vi.stubGlobal('fetch', (url: string, init?: { body?: string }) => {
-    sent.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : undefined });
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    sent.push({ url: String(url), init });
     return Promise.resolve(new Response(null, { status: 204 }));
   });
 });
@@ -48,17 +50,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Everything that left, flattened to one searchable string. */
-const everythingSent = () => JSON.stringify(sent);
+/** Everything that left, decoded and flattened to one searchable string. */
+const everythingSent = () => decodeURIComponent(JSON.stringify(sent));
+
+/** The first hit's fields, as Google reads them. */
+const hit = () => new URL(sent[0].url).searchParams;
 
 describe('the room id never reaches Google', () => {
-  it('strips it from the reported path', async () => {
+  it('strips it from the reported address', async () => {
     await post(validEvent({ path: `/game/coup?id=${ROOM}` }));
 
     expect(everythingSent()).not.toContain(ROOM);
-    expect(sent[0].body).toMatchObject({
-      events: [{ params: { page_path: '/game/coup?id=redacted' } }]
-    });
+    expect(hit().get('dl')).toBe('https://games.okhten.com/game/coup?id=redacted');
   });
 
   it('strips it even when the client forgot to', async () => {
@@ -81,14 +84,29 @@ describe('the room id never reaches Google', () => {
     // its own. Here it is assembled from the cleaned path and nothing else.
     await post(validEvent({
       path: `/game/coup?id=${ROOM}`,
-      params: { game: 'coup', page_location: `https://evil.example/?id=${ROOM}` }
+      params: { game: 'coup', page_location: `https://evil.example/?id=${ROOM}`, dl: 'https://evil.example/' }
     }));
 
     expect(everythingSent()).not.toContain(ROOM);
     expect(everythingSent()).not.toContain('evil.example');
-    expect(sent[0].body).toMatchObject({
-      events: [{ params: { page_location: 'https://games.okhten.com/game/coup?id=redacted' } }]
+    expect(hit().getAll('dl')).toEqual(['https://games.okhten.com/game/coup?id=redacted']);
+  });
+
+  it('passes on nothing of the visitor\'s request', async () => {
+    // The privacy policy promises Google never sees the visitor's IP
+    // address; it sees our server. No header is forwarded at all.
+    await post(validEvent(), {
+      'user-agent': 'Mozilla/5.0 VisitorBrowser',
+      'x-forwarded-for': '203.0.113.7',
+      cookie: 'sb-access-token=abc'
     });
+
+    expect(sent[0].init?.headers).toBeUndefined();
+    expect(sent[0].init?.body).toBeUndefined();
+    const out = everythingSent();
+    expect(out).not.toContain('VisitorBrowser');
+    expect(out).not.toContain('203.0.113.7');
+    expect(out).not.toContain('sb-access-token');
   });
 });
 
@@ -126,15 +144,20 @@ describe('what the server refuses', () => {
     expect(out).not.toContain('d5fd3a34');
     expect(out).not.toContain('example.com');
     expect(out).not.toContain('nickname');
-    expect(sent[0].body).toMatchObject({ events: [{ params: { game: 'coup' } }] });
+    expect(hit().get('ep.game')).toBe('coup');
+  });
+
+  it('sends numbers as numbers and text as text', async () => {
+    await post(validEvent({ params: { game: 'coup', players: 4, is_private: true } }));
+
+    expect(hit().get('epn.players')).toBe('4');
+    expect(hit().get('ep.is_private')).toBe('true');
   });
 
   it('caps a long string rather than forwarding it whole', async () => {
     await post(validEvent({ params: { reason: 'x'.repeat(500) } }));
 
-    const params = (sent[0].body as { events: { params: Record<string, string> }[] })
-      .events[0].params;
-    expect(params.reason.length).toBeLessThanOrEqual(120);
+    expect(hit().get('ep.reason')?.length).toBeLessThanOrEqual(120);
   });
 
   it('survives a body that is not JSON at all', async () => {
@@ -163,7 +186,9 @@ describe('the endpoint gives nothing away', () => {
     await post(validEvent());
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].url).toContain(GA_HOST);
+    expect(sent[0].url.startsWith(`${GA_COLLECT}?`)).toBe(true);
+    expect(hit().get('tid')).toBe('G-EN84T7BSHC');
+    expect(hit().get('v')).toBe('2');
   });
 });
 
@@ -174,171 +199,147 @@ describe('sessions', () => {
     // never count a second visit.
     await post(validEvent());
 
-    const params = (sent[0].body as { events: { params: Record<string, unknown> }[] })
-      .events[0].params;
+    expect(hit().get('cid')).toBe(CLIENT);
     // GA4 takes a positive integer here; a UUID left every session uncounted.
-    expect(params.session_id).toBe(Number(SESSION));
-    expect(params.session_id).not.toBe(CLIENT);
+    expect(hit().get('sid')).toBe(SESSION);
   });
-
-  const sessionSent = () =>
-    (sent[0].body as { events: { params: Record<string, unknown> }[] }).events[0].params.session_id;
 
   it('starts a visit of its own when no session is offered', async () => {
     await post(validEvent({ sessionId: undefined }));
 
-    expect(Number.isInteger(sessionSent())).toBe(true);
-    expect(sessionSent()).toBeGreaterThan(0);
+    expect(hit().get('sid')).toMatch(/^[1-9]\d*$/);
   });
 
   it('refuses a session id that is not one we would have made', async () => {
     for (const bad of ['; drop table lobbies', '11111111-1111-4111-8111-111111111111', '0', '-5']) {
       sent = [];
       await post(validEvent({ sessionId: bad }));
-      expect(sessionSent()).not.toBe(bad);
-      expect(Number.isInteger(sessionSent())).toBe(true);
+      expect(hit().get('sid')).not.toBe(bad);
+      expect(hit().get('sid')).toMatch(/^[1-9]\d*$/);
+    }
+  });
+
+  it('passes which visit of the browser it is, and nothing odd', async () => {
+    await post(validEvent({ sessionCount: 3 }));
+    expect(hit().get('sct')).toBe('3');
+
+    for (const bad of [0, -1, 2.5, '3', 10_000_000]) {
+      sent = [];
+      await post(validEvent({ sessionCount: bad }));
+      expect(hit().get('sct')).toBeNull();
     }
   });
 });
 
-describe('engagement and source', () => {
-  const params = () =>
-    (sent[0].body as { events: { params: Record<string, unknown> }[] }).events[0].params;
+// Under the Measurement Protocol GA read 0 new users and 0 engaged sessions,
+// and every visit "Unassigned": that protocol may not carry gtag's markers,
+// and GA builds all three from them.
+describe('the markers GA builds visits from', () => {
+  it('opens a visit only on the event the page marked as its entry', async () => {
+    await post(validEvent({ entry: true }));
+    expect(hit().get('_ss')).toBe('1');
+    expect(hit().get('_nsi')).toBe('1');
 
+    sent = [];
+    await post(validEvent());
+    expect(hit().get('_ss')).toBeNull();
+    expect(hit().get('_nsi')).toBeNull();
+  });
+
+  it('marks a browser\'s first visit only when the page says so', async () => {
+    await post(validEvent({ firstVisit: true }));
+    expect(hit().get('_fv')).toBe('1');
+
+    sent = [];
+    await post(validEvent({ firstVisit: 'yes' }));
+    expect(hit().get('_fv')).toBeNull();
+  });
+
+  it('flags an engaged visit, and says so when it is not', async () => {
+    await post(validEvent({ engaged: true }));
+    expect(hit().get('seg')).toBe('1');
+
+    sent = [];
+    await post(validEvent());
+    expect(hit().get('seg')).toBe('0');
+  });
+
+  it('leaves campaign tags on the landing address for GA to read', async () => {
+    await post(validEvent({ entry: true, path: '/?utm_source=okhten&utm_medium=site&utm_campaign=launch' }));
+
+    const landing = new URL(hit().get('dl') ?? '');
+    expect(landing.searchParams.get('utm_source')).toBe('okhten');
+    expect(landing.searchParams.get('utm_medium')).toBe('site');
+    expect(landing.searchParams.get('utm_campaign')).toBe('launch');
+  });
+});
+
+describe('engagement and source', () => {
   it('passes the visible time the page measured', async () => {
     await post(validEvent({ engagementMs: 42_000 }));
-    expect(params().engagement_time_msec).toBe(42_000);
+    expect(hit().get('_et')).toBe('42000');
   });
 
   it('keeps it between 1 ms and half an hour', async () => {
     await post(validEvent({ engagementMs: 10 * 60 * 60 * 1000 }));
-    expect(params().engagement_time_msec).toBe(30 * 60 * 1000);
+    expect(hit().get('_et')).toBe(String(30 * 60 * 1000));
     sent = [];
     await post(validEvent({ engagementMs: 'lots' }));
-    expect(params().engagement_time_msec).toBe(1);
+    expect(hit().get('_et')).toBe('1');
   });
 
   it('reports where the visit came from as an origin only', async () => {
-    await post(validEvent({ referrer: 'https://www.google.com/search?q=spyfall+online' }));
-    expect(params().page_referrer).toBe('https://www.google.com/');
-    expect(everythingSent()).not.toContain('spyfall+online');
+    await post(validEvent({ entry: true, referrer: 'https://www.google.com/search?q=spyfall+online' }));
+    expect(hit().get('dr')).toBe('https://www.google.com/');
+    expect(everythingSent()).not.toContain('spyfall');
   });
 
   it('says nothing about a move within the site or a strange referrer', async () => {
     for (const referrer of ['https://games.okhten.com/ru', 'javascript:alert(1)', 'not a url']) {
       sent = [];
       await post(validEvent({ referrer }));
-      expect(params().page_referrer).toBeUndefined();
+      expect(hit().get('dr')).toBeNull();
     }
   });
-});
 
-// Without a channel every visit read "Unassigned": the protocol may not send
-// gtag's session_start, and campaign_details is its documented substitute.
-describe('the channel of a visit', () => {
-  const events = () => (sent[0].body as { events: { name: string; params: Record<string, unknown> }[] }).events;
-  const channel = () => events().find((e) => e.name === 'campaign_details')?.params;
-
-  it('files a search engine as organic, before the event it applies to', async () => {
-    await post(validEvent({ entry: true, referrer: 'https://www.google.com.ua/search?q=coup' }));
-    expect(events()[0].name).toBe('campaign_details');
-    expect(channel()).toEqual({ source: 'google', medium: 'organic' });
-    expect(events()[1].name).toBe('lobby_created');
+  it('does not credit a visit to the Google sign-in page it came back through', async () => {
+    // On 2026-11-20 GA put 8 of the day's 12 visits down to accounts.google.com.
+    await post(validEvent({ entry: true, referrer: 'https://accounts.google.com/' }));
+    expect(hit().get('dr')).toBeNull();
   });
 
-  it('files another site as a referral, by its host alone', async () => {
-    await post(validEvent({ entry: true, referrer: 'https://okhten.com/projects?ref=x' }));
-    expect(channel()).toEqual({ source: 'okhten.com', medium: 'referral' });
-  });
-
-  it('calls a visit with no referrer direct', async () => {
-    await post(validEvent({ entry: true }));
-    expect(channel()).toEqual({ source: '(direct)', medium: '(none)' });
-  });
-
-  it('prefers campaign tags on the landing address', async () => {
-    await post(validEvent({
-      entry: true,
-      referrer: 'https://www.google.com/',
-      path: '/?utm_source=okhten&utm_medium=site&utm_campaign=launch'
-    }));
-    expect(channel()).toEqual({ source: 'okhten', medium: 'site', campaign: 'launch' });
-  });
-
-  it('drops a campaign tag that is not a plain label', async () => {
-    await post(validEvent({ entry: true, path: '/?utm_source=%3Cscript%3E' }));
-    expect(channel()).toEqual({ source: '(direct)', medium: '(none)' });
-  });
-
-  it('names the channel only on a visit\'s first event', async () => {
-    await post(validEvent({ referrer: 'https://www.google.com/' }));
-    expect(channel()).toBeUndefined();
-    expect(events()).toHaveLength(1);
+  it('does not report the page twice', async () => {
+    // The address is `dl`; a page_path parameter beside it would be noise.
+    await post(validEvent({ name: 'page_view', params: { page_path: '/play' } }));
+    expect(hit().get('ep.page_path')).toBeNull();
+    expect(hit().get('en')).toBe('page_view');
   });
 });
 
 describe('the health check', () => {
-  const check = (query = '') =>
-    GET(new Request(`https://games.okhten.com/api/analytics${query}`));
-
   it('says a deployment with a secret is configured', async () => {
-    const body = await (await check()).json();
+    const body = await (await GET()).json();
 
     expect(body.configured).toBe(true);
   });
 
   it('says a deployment without one is not', async () => {
     vi.stubEnv('GA_API_SECRET', '');
-    const body = await (await check()).json();
+    const body = await (await GET()).json();
 
     expect(body.configured).toBe(false);
   });
 
   it('never repeats the secret back', async () => {
     vi.stubEnv('GA_API_SECRET', 'super-secret-value');
-    const text = JSON.stringify(await (await check('?validate=1')).json());
+    const text = JSON.stringify(await (await GET()).json());
 
     expect(text).not.toContain('super-secret-value');
   });
 
-  it('does not call Google unless asked to', async () => {
-    await check();
+  it('does not call Google', async () => {
+    await GET();
 
     expect(sent).toEqual([]);
-  });
-
-  it('validates against the payload it really sends', async () => {
-    vi.stubGlobal('fetch', (url: string, init?: { body?: string }) => {
-      sent.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : undefined });
-      return Promise.resolve(new Response(JSON.stringify({ validationMessages: [] }), {
-        status: 200, headers: { 'Content-Type': 'application/json' }
-      }));
-    });
-
-    const body = await (await check('?validate=1')).json();
-
-    expect(body.accepted).toBe(true);
-    expect(sent[0].url).toContain('/debug/mp/collect');
-    // The probe must go through the same builder as a real event, or it
-    // proves only that the probe works. It carries a channel too, so Google
-    // checks campaign_details as well.
-    expect(sent[0].body).toMatchObject({
-      events: [
-        { name: 'campaign_details', params: { source: 'google', medium: 'organic' } },
-        { name: 'page_view', params: { page_path: '/health-check' } }
-      ]
-    });
-  });
-
-  it('reports Google’s complaints rather than swallowing them', async () => {
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(
-      JSON.stringify({ validationMessages: [{ description: 'bad param' }] }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    )));
-
-    const body = await (await check('?validate=1')).json();
-
-    expect(body.accepted).toBe(false);
-    expect(JSON.stringify(body.messages)).toContain('bad param');
   });
 });

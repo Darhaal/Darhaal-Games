@@ -7,7 +7,7 @@ import {
   ArrowRight, Clock, Target
 } from 'lucide-react';
 import { FlagerState, FlagerPlayerState } from '@/types/flager';
-import { COUNTRIES, COUNTRY_CODES, continentName } from '@/data/flager/countries';
+import { COUNTRIES, continentName } from '@/data/flager/countries';
 import GameHeader from './GameHeader';
 import { requireGame } from '@/games/registry';
 import GameNotificationToast from './GameNotificationToast';
@@ -15,7 +15,8 @@ import GameRulesModal from './GameRulesModal';
 import { GAME_RULES } from '@/constants/rules';
 import { defaultAvatar } from '@/constants/app';
 import { playSfx } from '@/lib/sound';
-import { FLAGER_BETWEEN_ROUNDS_SECONDS } from '@/lib/gameLogic/flager';
+import { calcFlagerAccuracy, flagerWinners, FLAGER_BETWEEN_ROUNDS_SECONDS } from '@/lib/gameLogic/flager';
+import { suggestCountries } from '@/lib/gameLogic/flagerSearch';
 import GameLayout from './game/GameLayout';
 import GameCard from './game/GameCard';
 import TurnCard from './game/TurnCard';
@@ -67,7 +68,12 @@ const UI_TEXT = {
     youWin: 'Победа',
     winnerLabel: 'Победитель',
     guessTitle: 'Угадайте флаг',
-    guessHint: 'Вводите любые страны: совпавшие цвета проявятся на флаге'
+    guessHint: 'Вводите любые страны: совпавшие цвета проявятся на флаге',
+    defeat: 'Поражение',
+    noWinner: 'Победителя нет',
+    soloResult: (n: number, total: number) => `Угадано ${n} из ${total}. Для победы нужно больше половины`,
+    flagFailed: 'Флаг не загрузился',
+    tryAgain: 'Повторить'
   },
   en: {
     title: 'FLAGGER',
@@ -112,7 +118,12 @@ const UI_TEXT = {
     youWin: 'You win',
     winnerLabel: 'Winner',
     guessTitle: 'Guess the flag',
-    guessHint: 'Type any country: matching colours show through'
+    guessHint: 'Type any country: matching colours show through',
+    defeat: 'Defeat',
+    noWinner: 'No winner',
+    soloResult: (n: number, total: number) => `${n} of ${total} guessed. A win takes more than half`,
+    flagFailed: 'The flag did not load',
+    tryAgain: 'Try again'
   },
   uk: {
     title: 'FLAGGER',
@@ -157,7 +168,12 @@ const UI_TEXT = {
     youWin: 'Перемога',
     winnerLabel: 'Переможець',
     guessTitle: 'Вгадайте прапор',
-    guessHint: 'Вводьте будь-які країни: кольори, що збіглися, проявляться на прапорі'
+    guessHint: 'Вводьте будь-які країни: кольори, що збіглися, проявляться на прапорі',
+    defeat: 'Поразка',
+    noWinner: 'Переможця немає',
+    soloResult: (n: number, total: number) => `Вгадано ${n} з ${total}. Для перемоги потрібно більше половини`,
+    flagFailed: 'Прапор не завантажився',
+    tryAgain: 'Повторити'
   }
 };
 
@@ -174,9 +190,63 @@ interface FlagerGameProps {
 }
 
 
-const FlagRevealCanvas = ({ targetCode, guesses, isRoundDone, t }: { targetCode: string, guesses: string[], isRoundDone: boolean, t: { noData: string; pixelMatch: string } }) => {
+const FLAG_LOAD_TRIES = 3;
+const FLAG_RETRY_MS = 700;
+/** A connection that hangs is a failed try too. */
+const FLAG_TRY_LIMIT_MS = 8000;
+
+/** Flag pictures that arrived, and those on their way, by country code. */
+const flagPictures = new Map<string, HTMLImageElement>();
+const flagRequests = new Map<string, Promise<HTMLImageElement | null>>();
+
+const fetchPicture = (src: string) => new Promise<HTMLImageElement | null>((resolve) => {
+  const image = new window.Image();
+  const limit = setTimeout(() => resolve(null), FLAG_TRY_LIMIT_MS);
+  image.crossOrigin = 'Anonymous';
+  image.onload = () => { clearTimeout(limit); resolve(image); };
+  image.onerror = () => { clearTimeout(limit); resolve(null); };
+  image.src = src;
+});
+
+/**
+ * A flag's picture, asked for again when it does not arrive: one dropped
+ * request used to leave the round without a flag. Null after the last try.
+ *
+ * Every update of the room asks again, so a request on its way is joined
+ * rather than restarted — restarting would never let it reach the last try.
+ */
+const loadFlag = (code: string): Promise<HTMLImageElement | null> => {
+  const ready = flagPictures.get(code);
+  if (ready) return Promise.resolve(ready);
+  const running = flagRequests.get(code);
+  if (running) return running;
+
+  const request = (async () => {
+    const src = COUNTRIES[code]?.flagPath;
+    for (let tries = 1; src && tries <= FLAG_LOAD_TRIES; tries++) {
+      const picture = await fetchPicture(src);
+      if (picture) {
+        flagPictures.set(code, picture);
+        return picture;
+      }
+      if (tries < FLAG_LOAD_TRIES) await new Promise((resolve) => setTimeout(resolve, FLAG_RETRY_MS));
+    }
+    return null;
+  })().finally(() => flagRequests.delete(code));
+  flagRequests.set(code, request);
+  return request;
+};
+
+const FlagRevealCanvas = ({ targetCode, guesses, isRoundDone, t }: { targetCode: string, guesses: string[], isRoundDone: boolean, t: { noData: string; pixelMatch: string; flagFailed: string; tryAgain: string } }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Which flag is on the canvas, and which request for one came to nothing —
+  // both by name, so a new round or another try needs no resetting.
+  const [loadedCode, setLoadedCode] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const request = `${targetCode}:${attempt}`;
+  const [failedRequest, setFailedRequest] = useState<string | null>(null);
+  const hasFailed = failedRequest === request;
+  const isLoading = !hasFailed && loadedCode !== targetCode;
   const WIDTH = 640;
   const HEIGHT = 426;
 
@@ -187,108 +257,99 @@ const FlagRevealCanvas = ({ targetCode, guesses, isRoundDone, t }: { targetCode:
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
-    const targetPath = COUNTRIES[targetCode.toLowerCase()]?.flagPath;
-    if (!targetPath) return;
+    const pixelsOf = (img: HTMLImageElement) => {
+        const layer = document.createElement('canvas');
+        layer.width = WIDTH;
+        layer.height = HEIGHT;
+        const layerCtx = layer.getContext('2d', { willReadFrequently: true });
+        if (!layerCtx) return null;
+        layerCtx.drawImage(img, 0, 0, WIDTH, HEIGHT);
+        return layerCtx.getImageData(0, 0, WIDTH, HEIGHT).data;
+    };
 
-    const targetImg = new window.Image();
-    targetImg.crossOrigin = "Anonymous";
-    targetImg.src = targetPath;
-
-    targetImg.onload = () => {
-        if (!isMounted) return;
-
-        setIsLoading(false);
-        ctx.fillStyle = '#1A1F26';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
+    /** Draws the round with whatever guess pictures are here by now. */
+    const paint = (targetImg: HTMLImageElement) => {
         if (isRoundDone) {
-             ctx.drawImage(targetImg, 0, 0, WIDTH, HEIGHT);
-             return;
-        }
-
-        const targetCanvas = document.createElement('canvas');
-        targetCanvas.width = WIDTH;
-        targetCanvas.height = HEIGHT;
-        const targetCtx = targetCanvas.getContext('2d', { willReadFrequently: true });
-        if(!targetCtx) return;
-
-        targetCtx.drawImage(targetImg, 0, 0, WIDTH, HEIGHT);
-        const targetData = targetCtx.getImageData(0, 0, WIDTH, HEIGHT);
-        const mask = new Uint8Array(WIDTH * HEIGHT).fill(0);
-
-        if (guesses.length === 0) {
-            ctx.fillStyle = '#111';
-            ctx.fillRect(0,0,WIDTH,HEIGHT);
-            ctx.font = '30px monospace';
-            ctx.fillStyle = '#333';
-            ctx.textAlign = 'center';
-            ctx.fillText(t.noData, WIDTH/2, HEIGHT/2);
+            ctx.fillStyle = '#1A1F26';
+            ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            ctx.drawImage(targetImg, 0, 0, WIDTH, HEIGHT);
             return;
         }
 
-        let processedCount = 0;
-        guesses.forEach(guessCode => {
-            const guessPath = COUNTRIES[guessCode.toLowerCase()]?.flagPath;
-            if (!guessPath) { processedCount++; return; }
+        if (guesses.length === 0) {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            ctx.font = '30px monospace';
+            ctx.fillStyle = '#333';
+            ctx.textAlign = 'center';
+            ctx.fillText(t.noData, WIDTH / 2, HEIGHT / 2);
+            return;
+        }
 
-            const guessImg = new window.Image();
-            guessImg.crossOrigin = "Anonymous";
-            guessImg.src = guessPath;
+        const target = pixelsOf(targetImg);
+        if (!target) return;
+        const mask = new Uint8Array(WIDTH * HEIGHT);
 
-            guessImg.onload = () => {
-                if (!isMounted) return;
+        for (const code of guesses) {
+            const img = flagPictures.get(code);
+            const guess = img && pixelsOf(img);
+            if (!guess) continue;
+            for (let i = 0; i < target.length; i += 4) {
+                const idx = i / 4;
+                if (mask[idx] === 1) continue;
+                if (target[i+3] < 10) continue;
 
-                const guessCanvas = document.createElement('canvas');
-                guessCanvas.width = WIDTH;
-                guessCanvas.height = HEIGHT;
-                const guessCtx = guessCanvas.getContext('2d', { willReadFrequently: true });
-                if(!guessCtx) return;
+                const rDist = Math.abs(target[i] - guess[i]);
+                const gDist = Math.abs(target[i+1] - guess[i+1]);
+                const bDist = Math.abs(target[i+2] - guess[i+2]);
 
-                guessCtx.drawImage(guessImg, 0, 0, WIDTH, HEIGHT);
-                const guessData = guessCtx.getImageData(0, 0, WIDTH, HEIGHT);
+                if (rDist < 45 && gDist < 45 && bDist < 45) mask[idx] = 1;
+            }
+        }
 
-                for (let i = 0; i < targetData.data.length; i += 4) {
-                    const idx = i / 4;
-                    if (mask[idx] === 1) continue;
-                    if (targetData.data[i+3] < 10) continue;
-
-                    const rDist = Math.abs(targetData.data[i] - guessData.data[i]);
-                    const gDist = Math.abs(targetData.data[i+1] - guessData.data[i+1]);
-                    const bDist = Math.abs(targetData.data[i+2] - guessData.data[i+2]);
-
-                    if (rDist < 45 && gDist < 45 && bDist < 45) mask[idx] = 1;
-                }
-
-                processedCount++;
-                if (processedCount === guesses.length) {
-                    const finalImageData = ctx.createImageData(WIDTH, HEIGHT);
-                    for (let i = 0; i < mask.length; i++) {
-                        const ptr = i * 4;
-                        if (mask[i]) {
-                            finalImageData.data[ptr] = targetData.data[ptr];
-                            finalImageData.data[ptr+1] = targetData.data[ptr+1];
-                            finalImageData.data[ptr+2] = targetData.data[ptr+2];
-                            finalImageData.data[ptr+3] = 255;
-                        } else {
-                            const noise = Math.random() * 20;
-                            finalImageData.data[ptr] = 20 + noise;
-                            finalImageData.data[ptr+1] = 25 + noise;
-                            finalImageData.data[ptr+2] = 30 + noise;
-                            finalImageData.data[ptr+3] = 255;
-                        }
-                    }
-                    ctx.putImageData(finalImageData, 0, 0);
-                }
-            };
-        });
+        const finalImageData = ctx.createImageData(WIDTH, HEIGHT);
+        for (let i = 0; i < mask.length; i++) {
+            const ptr = i * 4;
+            if (mask[i]) {
+                finalImageData.data[ptr] = target[ptr];
+                finalImageData.data[ptr+1] = target[ptr+1];
+                finalImageData.data[ptr+2] = target[ptr+2];
+                finalImageData.data[ptr+3] = 255;
+            } else {
+                const noise = Math.random() * 20;
+                finalImageData.data[ptr] = 20 + noise;
+                finalImageData.data[ptr+1] = 25 + noise;
+                finalImageData.data[ptr+2] = 30 + noise;
+                finalImageData.data[ptr+3] = 255;
+            }
+        }
+        ctx.putImageData(finalImageData, 0, 0);
     };
 
+    loadFlag(targetCode.toLowerCase()).then((targetImg) => {
+        if (!isMounted) return;
+        if (!targetImg) {
+            setFailedRequest(request);
+            return;
+        }
+        // Painted before the cover comes off: the canvas still holds the last
+        // round's flag until then.
+        paint(targetImg);
+        setLoadedCode(targetCode);
+        setFailedRequest(null);
+        if (isRoundDone) return;
+        // A late picture adds its part when it comes; the others do not wait.
+        for (const code of guesses) {
+            if (flagPictures.has(code)) continue;
+            loadFlag(code).then((img) => { if (img && isMounted) paint(targetImg); });
+        }
+    });
     return () => { isMounted = false; };
-  }, [targetCode, guesses, isRoundDone, t]);
+  }, [targetCode, guesses, isRoundDone, t, request]);
 
   return (
-    <div className="relative w-full aspect-[3/2] bg-night overflow-hidden border border-night shadow-sm group">
-       {isLoading && <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="w-8 h-8 text-accent animate-spin" /></div>}
+    // isolate: the layers inside stay below the page's sticky header.
+    <div className="relative isolate w-full aspect-[3/2] bg-night overflow-hidden border border-night shadow-sm group">
        <canvas ref={canvasRef} width={640} height={426} className="w-full h-full object-contain z-10 relative transition-all duration-500" />
 
        <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-20 bg-[length:100%_2px,3px_100%] pointer-events-none opacity-20" />
@@ -299,6 +360,24 @@ const FlagRevealCanvas = ({ targetCode, guesses, isRoundDone, t }: { targetCode:
             {t.pixelMatch}
          </div>
        )}
+
+       {/* Opaque: until this flag is here the canvas still holds the last one. */}
+       {isLoading && (
+         <div className="absolute inset-0 z-40 bg-night flex items-center justify-center">
+            <Loader2 className="w-8 h-8 text-accent animate-spin" />
+         </div>
+       )}
+       {hasFailed && (
+         <div role="alert" className="absolute inset-0 z-40 bg-night flex flex-col items-center justify-center gap-4 p-6 text-center">
+            <p className="text-sm font-bold text-white">{t.flagFailed}</p>
+            <button
+               onClick={() => setAttempt(n => n + 1)}
+               className="px-5 py-3 bg-accent text-white rounded-xl font-black uppercase text-xs tracking-wide hover:opacity-90 transition-opacity"
+            >
+               {t.tryAgain}
+            </button>
+         </div>
+       )}
     </div>
   );
 };
@@ -307,7 +386,8 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
   const [input, setInput] = useState('');
   const [shake, setShake] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
-  const [highlightIdx, setHighlightIdx] = useState(0);
+  // The suggestion picked with the arrows or the mouse; null until then.
+  const [pickedIdx, setPickedIdx] = useState<number | null>(null);
   const [showRules, setShowRules] = useState(false);
   // The result can be put aside to look at the last flag, and brought back.
   const [resultHidden, setResultHidden] = useState(false);
@@ -332,6 +412,9 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
   useEffect(() => {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the per-round counter when the round changes; the alternative is remounting the whole board via key
       setElapsed(0);
+      // Text left from a round that ran out of time would open the next one.
+      setInput('');
+      setShowDropdown(false);
   }, [gameState.currentRoundIndex]);
 
   useEffect(() => {
@@ -389,24 +472,26 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
   const isCountingDown = elapsed < 0;
   const countdownValue = Math.abs(elapsed);
 
-  const filteredCountries = useMemo(() => {
-    if (!input) return [];
-    // Ukrainian names carry an apostrophe (В'єтнам), typed as ', ’ or ʼ
-    const fold = (s: string) => s.toLowerCase().replace(/[’ʼ`]/g, "'");
-    const lowerInput = fold(input.trim());
+  const { codes: filteredCountries, lead } = useMemo(
+    () => suggestCountries(input, lang, me?.guesses), [input, lang, me?.guesses]
+  );
+  const highlightIdx = Math.min(pickedIdx ?? lead, filteredCountries.length - 1);
 
-    return COUNTRY_CODES.filter(code => {
-      const c = COUNTRIES[code.toLowerCase()];
-      if (!c) return false;
-
-      const matchName = [c.name.ru, c.name.en, c.name.uk].some(n => fold(n).includes(lowerInput));
-      const matchAlias = c.aliases?.some(a => fold(a).includes(lowerInput));
-
-      const notGuessed = !me?.guesses.includes(code.toLowerCase());
-
-      return (matchName || matchAlias) && notGuessed;
-    }).slice(0, 5);
-  }, [input, me?.guesses]);
+  // The field is disabled during the countdown, which takes the cursor out of
+  // it — so it is put back when guessing opens. Not on a phone, where that
+  // would throw the keyboard over the flag, and not while the player is
+  // typing in the chat or reading the rules.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusInput = () => {
+      if (window.matchMedia('(pointer: fine)').matches) inputRef.current?.focus();
+  };
+  const canGuess = isPlaying && !isCountingDown && !isRoundDone;
+  useEffect(() => {
+      if (!canGuess) return;
+      if (document.activeElement?.matches('input, textarea, select')) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      focusInput();
+  }, [canGuess]);
 
   const handleGuess = (code: string) => {
       const isCorrect = code.toLowerCase() === currentFlagCode.toLowerCase();
@@ -420,43 +505,37 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
       setShowDropdown(false);
   };
 
-  const calculateAccuracy = (p: FlagerPlayerState | undefined) => {
-      if (!p) return 0; // Guard: a spectator/left player has no entry in players
-      let totalGuesses = 0;
-      let correctGuesses = 0;
-      (p.history || []).forEach((h) => {
-          totalGuesses += h.attempts || 0;
-          if (h.isCorrect) correctGuesses++;
-      });
-      if (p.guesses && p.guesses.length > 0) {
-          totalGuesses += p.guesses.length;
-          const currentTarget = currentFlagCode?.toLowerCase();
-          if (p.guesses.includes(currentTarget)) {
-              correctGuesses++;
-          }
-      }
-      if (totalGuesses === 0) return 0;
-      return Math.round((correctGuesses / totalGuesses) * 100);
-  };
+  // While a round is on, its guesses are not in the history yet.
+  const accuracyOf = (p: FlagerPlayerState) => calcFlagerAccuracy(p, isPlaying ? currentFlagCode : null);
+  const myAccuracy = me ? accuracyOf(me) : 0; // Guard: a spectator/left player has no entry in players
 
   const handleEmergencyExit = () => {
     // leaveGame (handleLeave) awaits the DB write and navigates by itself
     leaveGame();
   };
 
-  // Final sound — once when the game ends
-  useEffect(() => {
-      if (isFinished) playSfx('win');
-  }, [isFinished]);
-
   const isAttemptsFailed = (me?.guesses?.length || 0) >= 10 && me?.guesses?.[(me?.guesses?.length || 0) - 1] !== currentFlagCode.toLowerCase();
   const isTimeFailed = elapsed >= roundDuration && !me?.roundScore;
   const isRoundFailed = isRoundDone && (isAttemptsFailed || isTimeFailed);
 
   const ranked = [...gameState.players].sort((a, b) => b.score - a.score);
-  const topScore = ranked[0]?.score ?? 0;
-  const winners = ranked.filter(p => p.score === topScore && topScore > 0);
+  const startedPlayers = gameState.startedPlayers ?? gameState.players.length;
+  const winners = flagerWinners(ranked, gameState.targetChain.length, startedPlayers);
   const iWon = winners.some(w => w.id === userId);
+  // Alone and short of half the flags: nobody won, so say what it takes.
+  const lostAlone = startedPlayers === 1 && !iWon;
+  const resultTitle = iWon ? t.youWin
+    : lostAlone ? t.defeat
+    : winners.length > 0 ? t.winnerLabel : t.noWinner;
+  const resultNote = lostAlone
+    ? t.soloResult((me?.history || []).filter(h => h.isCorrect).length, gameState.targetChain.length)
+    : undefined;
+
+  // Final sound — once when the game ends
+  useEffect(() => {
+      if (isFinished) playSfx(iWon ? 'win' : 'lose');
+  }, [isFinished, iWon]);
+
   const roundNumber = Math.min(gameState.currentRoundIndex + 1, gameState.targetChain.length);
   const lastResult = me?.history[me.history.length - 1];
 
@@ -523,21 +602,22 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
               <div className={`relative transition-all duration-300 ${isRoundDone || isCountingDown ? 'opacity-50 pointer-events-none grayscale' : ''}`}>
                    <div className={`relative transition-transform ${shake ? '-translate-x-2.5' : ''}`}>
                         <input
+                            ref={inputRef}
                             type="text"
                             value={input}
-                            onChange={(e) => { setInput(e.target.value); setShowDropdown(true); setHighlightIdx(0); }}
+                            onChange={(e) => { setInput(e.target.value); setShowDropdown(true); setPickedIdx(null); }}
                             onKeyDown={(e) => {
                                 if (filteredCountries.length === 0) return;
                                 // Arrows navigate suggestions, Enter/Tab picks the highlighted one
                                 if (e.key === 'ArrowDown') {
                                     e.preventDefault();
-                                    setHighlightIdx(i => (i + 1) % filteredCountries.length);
+                                    setPickedIdx((highlightIdx + 1) % filteredCountries.length);
                                 } else if (e.key === 'ArrowUp') {
                                     e.preventDefault();
-                                    setHighlightIdx(i => (i - 1 + filteredCountries.length) % filteredCountries.length);
+                                    setPickedIdx(highlightIdx <= 0 ? filteredCountries.length - 1 : highlightIdx - 1);
                                 } else if (e.key === 'Enter' || e.key === 'Tab') {
                                     e.preventDefault();
-                                    handleGuess(filteredCountries[Math.min(highlightIdx, filteredCountries.length - 1)]);
+                                    if (highlightIdx >= 0) handleGuess(filteredCountries[highlightIdx]);
                                 } else if (e.key === 'Escape') {
                                     setShowDropdown(false);
                                 }
@@ -547,7 +627,6 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
                                 shake ? 'border-red-400 text-red-600' : 'border-line focus:border-ink'
                             }`}
                             disabled={isCountingDown}
-                            autoFocus
                         />
                         <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 ${shake ? 'text-red-500' : 'text-gray-400'}`} />
                         <kbd className="absolute right-4 top-1/2 -translate-y-1/2 hidden md:block bg-page border border-line rounded-md px-2 py-0.5 text-2xs font-bold text-muted">Tab</kbd>
@@ -558,8 +637,9 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
                           {filteredCountries.map((code, idx) => (
                               <button
                                   key={code}
-                                  onClick={() => handleGuess(code)}
-                                  onMouseEnter={() => setHighlightIdx(idx)}
+                                  // The click took the cursor, and the row is about to go.
+                                  onClick={() => { handleGuess(code); focusInput(); }}
+                                  onMouseEnter={() => setPickedIdx(idx)}
                                   className={`w-full text-left px-5 py-3 font-bold text-sm flex items-center gap-4 border-b border-divider last:border-0 transition-colors ${idx === highlightIdx ? 'bg-page' : 'hover:bg-page'}`}
                               >
                                   <Image src={COUNTRIES[code.toLowerCase()]?.flagPath || ""} alt="" width={40} height={28} className="w-9 h-6 object-cover rounded-sm border border-line" />
@@ -606,8 +686,8 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
                 turnSeconds={roundDuration}
                 result={isFinished ? {
                   won: iWon,
-                  title: iWon ? t.youWin : t.winnerLabel,
-                  detail: winners.map(w => `${w.name} — ${w.score}`).join(' · '),
+                  title: resultTitle,
+                  detail: resultNote ?? winners.map(w => `${w.name} — ${w.score}`).join(' · '),
                   hidden: resultHidden,
                   onShow: () => setResultHidden(false)
                 } : undefined}
@@ -618,8 +698,8 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
                   <div className="text-3xl font-black tabular-nums leading-none">{me?.score || 0}</div>
                   <div className="text-right">
                     <div className={LABEL}>{t.accuracy}</div>
-                    <div className={`mt-1 text-base font-black flex items-center gap-1 justify-end tabular-nums ${calculateAccuracy(me) > 80 ? 'text-emerald-600' : 'text-ink'}`}>
-                      <Target className="w-4 h-4" /> {calculateAccuracy(me)}%
+                    <div className={`mt-1 text-base font-black flex items-center gap-1 justify-end tabular-nums ${myAccuracy > 80 ? 'text-emerald-600' : 'text-ink'}`}>
+                      <Target className="w-4 h-4" /> {myAccuracy}%
                     </div>
                   </div>
                 </div>
@@ -717,7 +797,8 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
           open={isFinished && !resultHidden}
           onHide={() => setResultHidden(true)}
           won={iWon}
-          title={iWon ? t.youWin : t.winnerLabel}
+          title={resultTitle}
+          note={resultNote}
           winners={winners.map(w => ({ id: w.id, name: w.name, avatarUrl: w.avatarUrl || defaultAvatar(w.id) }))}
           gameId="flager"
           parentState={gameState}
@@ -734,7 +815,7 @@ export default function FlagerGame({ gameState, userId, makeGuess, handleTimeout
                           {p.id === userId && <span className="ml-1.5 text-3xs font-bold uppercase tracking-wider text-muted">{t.you}</span>}
                       </span>
                       <span className="hidden sm:flex items-center gap-1 text-xs font-bold text-muted tabular-nums">
-                          <Target className="w-3 h-3" /> {calculateAccuracy(p)}%
+                          <Target className="w-3 h-3" /> {accuracyOf(p)}%
                       </span>
                       <span className="text-xs font-bold text-muted tabular-nums w-14 text-right">
                           {p.history.filter(h => h.isCorrect).length}/{gameState.targetChain.length}

@@ -1,0 +1,82 @@
+{
+  "flags": 245,
+  "alike": [
+    {
+      "pair": [
+        "bv",
+        "no"
+      ],
+      "percent": 100
+    },
+    {
+      "pair": [
+        "td",
+        "ro"
+      ],
+      "percent": 100
+    },
+    {
+      "pair": [
+        "fr",
+        "mf"
+      ],
+      "percent": 100
+    },
+    {
+      "pair": [
+        "ps",
+        "eh"
+      ],
+      "percent": 98.6
+    },
+    {
+      "pair": [
+        "nl",
+        "py"
+      ],
+      "percent": 97.8
+    },
+    {
+      "pair": [
+        "eg",
+        "ye"
+      ],
+      "percent": 97.5
+    },
+    {
+      "pair": [
+        "iq",
+        "ye"
+      ],
+      "percent": 97.3
+    },
+    {
+      "pair": [
+        "sv",
+        "ni"
+      ],
+      "percent": 97
+    },
+    {
+      "pair": [
+        "mc",
+        "sg"
+      ],
+      "percent": 96.6
+    },
+    {
+      "pair": [
+        "au",
+        "nz"
+      ],
+      "percent": 96.2
+    },
+    {
+      "pair": [
+        "eg",
+        "iq"
+      ],
+      "percent": 95.5
+    }
+  ]
+}

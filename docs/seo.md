@@ -23,8 +23,10 @@ actually sees:
 - a returning player never sees the landing — `HomeClient` reads the stored
   Supabase session in `useLayoutEffect` and swaps in a spinner *before the
   browser paints*;
-- a signed-out visitor gets the sign-in card, with the landing beneath it;
-- a crawler, which never runs the effect, gets the landing.
+- a signed-out visitor gets the landing, and the sign-in card after Play or
+  Sign in (since 2.15.4; before that the card came first, and Google, which
+  does run the effect, rendered the home page as a sign-in wall);
+- a crawler gets the landing, with or without JavaScript.
 
 > ⚠️ Suspense belongs around **AuthForm**, not around the whole screen.
 > `useSearchParams` is read by AuthForm alone; wrapping everything made the
@@ -35,6 +37,14 @@ actually sees:
 platform and how a room works, the hub helps you choose between the games.
 Repeating one on the other would enter two of our own pages in the same
 auction.
+
+**Flager is the flagship** (`FLAGSHIP` in `src/content/games.ts`, owner's
+decision, Dec 2026): it opens the lists on `/` and `/games` and the "More
+games" row. Its page has a `heading` of its own, because the bare name does not
+say what the game is. The registry's order, which the app uses, is unchanged.
+
+The language links in the header lead to the same page in the other language
+(`PublicShell`'s `path`), not to the hub.
 
 ## Layout
 
@@ -55,17 +65,20 @@ braces — `Disallow` alone does not remove a URL that is already indexed.
 
 | File | Responsibility |
 |------|----------------|
-| `src/content/games.ts` | All public copy (RU/EN): per-game text plus `HOME_CONTENT` and `HUB_CONTENT`. **Server-safe**: no React, no lucide, no client imports |
+| `src/content/games.ts` | All public copy (RU/EN/UK): per-game text plus `HOME_CONTENT` and `HUB_CONTENT`. **Server-safe**: no React, no lucide, no client imports |
 | `src/components/seo/HomeLanding.tsx` | Server-rendered content for the domain root |
 | `src/components/HomeClient.tsx` | The app shell; chooses between landing, sign-in and the app |
 | `src/lib/seo.ts` | URL helpers, hreflang alternates, metadata builders, JSON-LD builders |
 | `src/lib/og.tsx` | Shared Open Graph card renderer (`next/og`) |
 | `src/components/seo/JsonLd.tsx` | Renders an `ld+json` block into the initial HTML |
 | `src/components/seo/PublicShell.tsx` | Header/footer chrome for public pages |
-| `src/components/seo/GamesHub.tsx` | Hub implementation, shared by both locales |
-| `src/components/seo/GameDetail.tsx` | Game page implementation, shared by both locales |
+| `src/components/seo/GamesHub.tsx` | Hub implementation, shared by all three locales |
+| `src/components/seo/GameDetail.tsx` | Game page implementation, shared by all three locales |
 | `src/app/robots.ts` · `sitemap.ts` · `manifest.ts` | Generated `robots.txt`, `sitemap.xml`, web manifest |
-| `src/app/**/opengraph-image.tsx` | Per-page social cards, 1200×630 |
+| `src/components/seo/GamePool.tsx` | What is in the Timler, Wikiler and Songler pools and among Flager's flags, on their pages |
+| `src/content/poolFacts.json` | Those numbers; written by `scripts/pool-facts.mjs`, held to the pools by a test |
+| `src/content/flagPairs.json` | Flags that look alike under Flager's own rule; written by `scripts/flag-pairs.mjs` from the pictures the game shows. Run it when the country list or a flag changes |
+| `src/app/**/opengraph-image.tsx` · `.png` | Social cards, 1200×630: generated for each game, a drawn picture for the home page. `/games`, `/privacy` and `/changelog` point at the home one through `siteCard()` — a page that sets `openGraph` does not inherit a picture |
 
 > ⚠️ **Do not import `src/constants/rules.ts` into the public layer.** It pulls
 > in `lucide-react` icons and a `'use client'` module, which would drag the
@@ -118,12 +131,13 @@ Each game page emits six JSON-LD blocks:
 |------|--------|-----|
 | `Organization` | root layout | Publisher identity, referenced by `@id` |
 | `WebSite` | root layout | Site identity |
-| `VideoGame` | `videoGameJsonLd` | Player count and genre in rich results |
-| `HowTo` | `howToJsonLd` | The "how to play" steps |
-| `FAQPage` | `faqJsonLd` | The FAQ block |
+| `VideoGame` | `videoGameJsonLd` | Player count, genre and the page's own card |
+| `HowTo` | `howToJsonLd` | The "how to play" steps; Google shows no rich result for it since 2023 |
+| `FAQPage` | `faqJsonLd` | The FAQ block; Google shows it for government and health sites only |
 | `BreadcrumbList` | `breadcrumbJsonLd` | Breadcrumb trail in the SERP |
 
-The hub emits `ItemList` + `BreadcrumbList`.
+The hub emits `ItemList` (in the order of `LISTED_GAMES`, flagship first),
+`FAQPage` and `BreadcrumbList`; the home page emits `FAQPage`.
 
 ### Who is behind it
 
@@ -156,13 +170,13 @@ Validate after changes with the
 
 ## Adding a game
 
-1. Add an entry to `GAMES_CONTENT` in `src/content/games.ts` — both locales,
+1. Add an entry to `GAMES_CONTENT` in `src/content/games.ts` — all three locales,
    all fields, including `strategy` and `mistakes`. `metaDescription` should
    land around 140–160 characters, and `metaTitle` must leave room for the
    ` · Darhaal Games` suffix: tests fail above 60 rendered characters.
 2. That is the whole job. The hub card, the detail page, both locale routes,
-   the sitemap entries, the hreflang pairs (once both locales are indexed) and
-   the OG image all derive from it, for both locales, automatically.
+   the sitemap entries, the hreflang alternates and
+   the OG image all derive from it, for all three locales, automatically.
 3. Run `npm run build` and confirm the new `/games/<slug>` and
    `/ru/games/<slug>` routes appear as prerendered.
 
@@ -192,12 +206,14 @@ file. Needs a commit and a deploy before the provider can fetch it.
 
 Each renders its meta tag only when set, so an unused one costs nothing.
 
-Yandex matters once the Russian pages are indexed; until then it has nothing
-Russian to list.
+Yandex matters for the Russian pages, which are open to search again since
+2026-10-07.
 
 After verifying, submit `https://games.okhten.com/sitemap.xml`. It lists the
-indexed locales only — today the English root, hub, games, privacy policy and
-changelog.
+indexed locales only — the root, hub, games and privacy policy in English,
+Russian and Ukrainian, 42 URLs. The changelog is left out on purpose. A game
+page's `lastmod` is its own (`GAME_REVISIONS` in `src/content/games.ts`): add
+the date when its copy changes.
 
 ## Post-deploy checklist
 

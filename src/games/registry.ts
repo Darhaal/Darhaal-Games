@@ -100,9 +100,9 @@ export const GAMES: readonly GameDefinition[] = [
     id: 'flager',
     name: { ru: 'Флагер', en: 'Flager', uk: 'Флагер' },
     tagline: {
-      ru: 'Географическая викторина. Угадай флаг по пикселям.',
-      en: 'Geography quiz. Guess the flag pixel by pixel.',
-      uk: 'Географічна вікторина. Вгадай прапор за пікселями.'
+      ru: 'Викторина по флагам: называй страны и открывай скрытый флаг.',
+      en: 'Flag quiz: name countries and reveal the hidden flag.',
+      uk: 'Вікторина про прапори: називай країни й відкривай прихований прапор.'
     },
     // Everyone answers the same flag at once, so a whole class can play.
     players: { min: 1, max: 20 },

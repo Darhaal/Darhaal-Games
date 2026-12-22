@@ -124,35 +124,71 @@ function clientId(): { id: string; fresh: boolean } {
   }
 }
 
-/**
- * The id of this visit: when it started, in Unix seconds.
- *
- * A new one after half an hour without an event, which is how GA decides a
- * visit has ended. The first version of this sent the browser id here, which
- * put every event a person ever fired into a single session that never ended.
- * The second sent a UUID, which GA4 does not accept as a session id (it must
- * be a positive integer, as gtag's own is), so no session was ever counted.
- * A stored UUID from that version simply starts a new visit.
- */
-function sessionId(): { id: string; fresh: boolean } {
-  const now = Date.now();
-  const start = () => String(Math.floor(now / 1000));
-  try {
-    const raw = window.localStorage.getItem(SESSION_KEY);
-    if (raw) {
-      const { id, seen } = JSON.parse(raw) as { id: string; seen: number };
-      if (/^[1-9]\d*$/.test(id ?? '') && typeof seen === 'number' && now - seen < SESSION_TIMEOUT_MS) {
-        window.localStorage.setItem(SESSION_KEY, JSON.stringify({ id, seen: now }));
-        return { id, fresh: false };
-      }
-    }
+/** GA's rule for an engaged visit: 10 s on screen, or a second page view. */
+const ENGAGED_MS = 10_000;
 
-    const id = start();
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ id, seen: now }));
-    return { id, fresh: true };
+type StoredVisit = { id?: unknown; seen?: unknown; count?: unknown; ms?: unknown; views?: unknown };
+
+const whole = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+
+/**
+ * This visit, with the event being reported counted into it.
+ *
+ * The id is when the visit started, in Unix seconds; a new one comes after
+ * half an hour without an event, which is how GA decides a visit has ended.
+ * The first version of this sent the browser id here, which put every event a
+ * person ever fired into a single session that never ended. The second sent a
+ * UUID, which GA4 does not accept as a session id (it must be a positive
+ * integer, as gtag's own is), so no session was ever counted. A stored UUID
+ * from that version simply starts a new visit.
+ *
+ * gtag keeps the rest itself — which visit of this browser it is and whether
+ * the visit is engaged yet — so the page keeps them here instead, next to the
+ * id. On a new visit the time since the last event belongs to the old one and
+ * is not counted.
+ */
+function visit(elapsedMs: number, pageView: boolean) {
+  const now = Date.now();
+  let stored: StoredVisit = {};
+  try {
+    stored = (JSON.parse(window.localStorage.getItem(SESSION_KEY) ?? '{}') ?? {}) as StoredVisit;
   } catch {
-    return { id: start(), fresh: true };
+    stored = {};
   }
+
+  const alive =
+    typeof stored.id === 'string' && /^[1-9]\d*$/.test(stored.id) &&
+    typeof stored.seen === 'number' && now - stored.seen < SESSION_TIMEOUT_MS;
+
+  const next = alive
+    ? {
+        id: stored.id as string,
+        seen: now,
+        count: whole(stored.count) || 1,
+        ms: whole(stored.ms) + elapsedMs,
+        views: whole(stored.views) + (pageView ? 1 : 0)
+      }
+    : {
+        id: String(Math.floor(now / 1000)),
+        seen: now,
+        count: whole(stored.count) + 1,
+        ms: 0,
+        views: pageView ? 1 : 0
+      };
+
+  try {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+  } catch {
+    // Storage refused: the visit is still reported, as its own.
+  }
+
+  return {
+    id: next.id,
+    fresh: !alive,
+    count: next.count,
+    engaged: next.ms >= ENGAGED_MS || next.views >= 2
+  };
 }
 
 /**
@@ -195,11 +231,21 @@ function takeEngagement(): number {
 /**
  * The site the visit came from, as an origin (`https://www.google.com/`),
  * never its path or query, and nothing for a move within this site.
+ *
+ * Given to the first event of a page load only. `document.referrer` belongs
+ * to the load and stays the same through every in-app navigation after it,
+ * so a visit that starts in the same tab half an hour later would otherwise
+ * be credited to whoever sent the first one.
  */
+let referrerTaken = false;
+
 function externalReferrer(): string | undefined {
+  if (referrerTaken) return undefined;
   try {
-    if (!document.referrer) return undefined;
-    const url = new URL(document.referrer);
+    const raw = document.referrer;
+    referrerTaken = true;
+    if (!raw) return undefined;
+    const url = new URL(raw);
     if (url.hostname === window.location.hostname) return undefined;
     return `${url.protocol}//${url.hostname}/`;
   } catch {
@@ -233,20 +279,29 @@ function send(event: GaEvent, params: EventParams): void {
   startEngagementClock();
 
   const client = clientId();
-  const session = sessionId();
-  const base = {
+  const elapsed = takeEngagement();
+  const session = visit(elapsed, event === GA_EVENTS.pageView);
+  // Taken on every event so the load's first one uses it up, even when that
+  // event continues a visit rather than opening one.
+  const referrer = externalReferrer();
+
+  post({
+    name: event,
+    params,
     clientId: client.id,
     sessionId: session.id,
+    sessionCount: session.count,
     // Redacted here and again on the server.
     path: redactUrl(window.location.pathname + window.location.search),
-    // Only on a visit's first event: that is where it came from. `entry`
-    // tells the server to name the visit's channel, direct included.
-    referrer: session.fresh ? externalReferrer() : undefined,
-    entry: session.fresh || undefined
-  };
-
-  if (client.fresh) post({ ...base, name: GA_EVENTS.newVisitor, params: {}, engagementMs: 1 });
-  post({ ...base, name: event, params, engagementMs: takeEngagement() });
+    engagementMs: session.fresh ? 1 : elapsed,
+    // GA makes its own first_visit and session_start from these two, and
+    // takes the visit's channel from the event that carries `entry`.
+    firstVisit: client.fresh || undefined,
+    entry: session.fresh || undefined,
+    engaged: session.engaged || undefined,
+    // Only on a visit's first event: that is where it came from.
+    referrer: session.fresh ? referrer : undefined
+  });
 }
 
 function post(payload: Record<string, unknown>): void {

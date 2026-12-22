@@ -120,7 +120,7 @@ export const websiteJsonLd = () => ({
   name: APP_NAME,
   alternateName: [AUTHOR.handle, `${APP_NAME} Platform`],
   url: absoluteUrl('/'),
-  inLanguage: ['ru', 'en'],
+  inLanguage: ['en', 'ru', 'uk'],
   creator: { '@id': PERSON_ID },
   publisher: { '@id': ORGANIZATION_ID },
   sameAs: [SOURCE_URL]
@@ -152,7 +152,8 @@ export const videoGameJsonLd = (game: GameContent, locale: Locale) => {
       minValue: game.players.min,
       maxValue: game.players.max
     },
-    image: absoluteUrl('/logo512.png'),
+    // The page's own link card: a picture of this game, not the site's logo.
+    image: absoluteUrl(localizedPath(locale, `/games/${game.slug}/opengraph-image`)),
     author: { '@id': PERSON_ID },
     publisher: { '@id': ORGANIZATION_ID },
     isPartOf: { '@id': WEBSITE_ID },
@@ -234,6 +235,15 @@ const HUB_COPY = {
 
 const OG_LOCALE: Record<Locale, string> = { ru: 'ru_RU', en: 'en_US', uk: 'uk_UA' };
 
+/**
+ * The home page's preview picture, for the public pages with no card of their
+ * own. A page that sets `openGraph` loses the picture it would inherit from
+ * the folder above, so /games, /privacy and /changelog had none at all.
+ */
+const siteCard = (locale: Locale) => [
+  { url: absoluteUrl(localizedPath(locale, '/opengraph-image.png')), width: 1200, height: 630, alt: APP_NAME }
+];
+
 const HOME_TITLE: Record<Locale, string> = {
   ru: `${APP_NAME} — настольные и логические игры онлайн с друзьями`,
   en: `${APP_NAME} — board and logic games online with friends`,
@@ -285,7 +295,8 @@ export const privacyMetadata = (locale: Locale): Metadata => {
       title: copy.metaTitle,
       description: copy.metaDescription,
       url,
-      locale: OG_LOCALE[locale]
+      locale: OG_LOCALE[locale],
+      images: siteCard(locale)
     },
     twitter: {
       card: 'summary',
@@ -310,7 +321,8 @@ export const changelogMetadata = (locale: Locale): Metadata => {
       title: copy.metaTitle,
       description: copy.metaDescription,
       url,
-      locale: OG_LOCALE[locale]
+      locale: OG_LOCALE[locale],
+      images: siteCard(locale)
     },
     twitter: {
       card: 'summary',
@@ -334,7 +346,8 @@ export const hubMetadata = (locale: Locale): Metadata => {
       title: copy.title,
       description: copy.description,
       url,
-      locale: OG_LOCALE[locale]
+      locale: OG_LOCALE[locale],
+      images: siteCard(locale)
     },
     twitter: {
       card: 'summary_large_image',

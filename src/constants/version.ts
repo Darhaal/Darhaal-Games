@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.15.6';
+export const APP_VERSION = '2.15.7';
 
 export type VersionType = 'major' | 'minor' | 'patch' | 'init';
 
@@ -61,6 +61,49 @@ export function formatReleaseRange(from: string, to: string, lang: 'ru' | 'en' |
  */
 export const VERSION_HISTORY: VersionLog[] = [
   /* ===================== 2.15.x ===================== */
+
+  {
+    ver: '2.15.7',
+    date: '2026-12-21',
+    type: 'patch',
+    desc: {
+      ru: 'Большая починка Флагера: он отвечает той страной, которую вы ввели, понимает привычные написания и честно считает победу. На страницах игр теперь видно, что внутри: похожие флаги, локации «Шпиона», эпохи снимков, темы статей и песни по категориям. Ссылка на сайт показывает картинку с играми.',
+      en: 'A big repair of Flager: it answers with the country you typed, knows the usual spellings and is honest about who won. The game pages now show what is inside: flags that look alike, Spyfall\'s locations, photo eras, article topics and songs by category. A link to the site unfolds into a picture of the games.',
+      uk: 'Великий ремонт Флагера: він відповідає тією країною, яку ви ввели, розуміє звичні написання й чесно рахує перемогу. На сторінках ігор тепер видно, що всередині: схожі прапори, локації «Шпигуна», епохи знімків, теми статей і пісні за категоріями. Посилання на сайт показує картинку з іграми.'
+    },
+    fixes: {
+      ru: [
+        'Флагер: Enter отправлял не ту страну — «Судан» превращался в Южный Судан, «ОАЭ» в Саудовскую Аравию.',
+        'Флагер: одни флаги выпадали в несколько раз чаще других.',
+        'Флагер: экран говорил о победе, а статистика записывала поражение; победный звук играл и проигравшим.',
+        'Флагер: точность в итогах считала последний раунд дважды.',
+        'Флагер: если картинка флага не загружалась, раунд зависал на загрузке. Теперь есть кнопка «Повторить».',
+        'Флагер: после отсчёта и после клика по подсказке курсор пропадал из поля ответа.',
+        'Фото профиля Google не показывалось как аватар.',
+        'Ссылки на другой язык на страницах игр вели на список игр, а не на ту же страницу.'
+      ],
+      en: [
+        'Flager: Enter sent the wrong country — "Russia" became Belarus, "Sudan" became South Sudan.',
+        'Flager: some flags came up several times as often as others.',
+        'Flager: the screen announced a win while the statistics recorded a loss, and the victory tune played for losers too.',
+        'Flager: accuracy in the results counted the last round twice.',
+        'Flager: a flag picture that failed to load left the round on a spinner. There is a "Try again" button now.',
+        'Flager: the cursor left the answer field after the countdown and after a click on a suggestion.',
+        'A Google profile photo did not show as the avatar.',
+        'The language links on game pages led to the list of games instead of the same page.'
+      ],
+      uk: [
+        'Флагер: Enter надсилав не ту країну — «Судан» перетворювався на Південний Судан, «ПАР» на Парагвай.',
+        'Флагер: одні прапори випадали в кілька разів частіше за інші.',
+        'Флагер: екран казав про перемогу, а статистика записувала поразку; переможний звук лунав і для тих, хто програв.',
+        'Флагер: точність у підсумках рахувала останній раунд двічі.',
+        'Флагер: якщо картинка прапора не завантажувалася, раунд зависав на завантаженні. Тепер є кнопка «Повторити».',
+        'Флагер: після відліку й після кліку на підказку курсор зникав із поля відповіді.',
+        'Фото профілю Google не показувалося як аватар.',
+        'Посилання на іншу мову на сторінках ігор вели до списку ігор, а не на ту саму сторінку.'
+      ]
+    }
+  },
 
   {
     ver: '2.15.6',

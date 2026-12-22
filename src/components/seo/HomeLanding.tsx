@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { GAMES_CONTENT, HOME_CONTENT, type Locale } from '@/content/games';
+import { HOME_CONTENT, LISTED_GAMES, type Locale } from '@/content/games';
 import { APP_NAME, AUTHOR, SOURCE_URL } from '@/constants/app';
 import Copyright from '@/components/Copyright';
 import LandingActions from '@/components/LandingActions';
@@ -68,7 +68,7 @@ export default function HomeLanding({ locale = 'en' }: { locale?: Locale }) {
         </p>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {GAMES_CONTENT.map((game) => {
+          {LISTED_GAMES.map((game) => {
             const g = game.locales[locale];
             const range =
               game.players.min === game.players.max

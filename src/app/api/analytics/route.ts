@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
-  ALLOWED_PARAMS, GA_EVENTS, GA_MEASUREMENT_ID, REDACTED_PARAMS
+  ALLOWED_PARAMS, GA_EVENTS, GA_MEASUREMENT_ID, REDACTED_PARAMS, SIGN_IN_HOSTS
 } from '@/constants/analytics';
 
 /**
@@ -8,7 +8,7 @@ import {
  *
  * The browser loads nothing from Google, sets no Google cookie and never
  * names a page to it. It posts an event here, and this forwards a cleaned
- * version over the GA4 Measurement Protocol.
+ * version to GA4.
  *
  * That shape is the whole point. gtag fills in the page address itself, from
  * `document.location`, and on this site a game screen's address contains the
@@ -17,14 +17,24 @@ import {
  * leaked (docs/analytics.md). Here the address is a string this file
  * assembles, so there is nothing to override and nothing to get wrong.
  *
+ * The forward speaks the protocol gtag itself speaks (`/g/collect`), not the
+ * Measurement Protocol. MP may not carry gtag's first-visit, session-start or
+ * session-engaged markers, and GA builds new users, engaged sessions and
+ * every visit's channel from exactly those: under MP they read 0 and
+ * "Unassigned" (checked in GA on 2026-11-17, after `campaign_details` had
+ * been tried). Google does not document this protocol, though every gtag
+ * page uses it — if GA stops showing visits, look here first.
+ *
  * Nothing here trusts the client. The event name must be one we declare, the
  * parameters must be on the allow-list, and the path is redacted again on
- * arrival — a page can be tampered with, a route handler cannot.
+ * arrival — a page can be tampered with, a route handler cannot. Nothing of
+ * the visitor's request is passed on either: no IP address, no browser
+ * string, no header at all.
  */
 
 export const runtime = 'edge';
 
-const GA_ENDPOINT = 'https://www.google-analytics.com/mp/collect';
+const GA_ENDPOINT = 'https://www.google-analytics.com/g/collect';
 
 const KNOWN_EVENTS = new Set<string>(Object.values(GA_EVENTS));
 const ALLOWED = new Set<string>(ALLOWED_PARAMS);
@@ -80,6 +90,12 @@ const cleanClientId = (input: unknown): string | null =>
 const cleanSessionId = (input: unknown): number | null =>
   typeof input === 'string' && /^[1-9]\d{0,11}$/.test(input) ? Number(input) : null;
 
+/** Which visit of this browser it is: a small positive whole number. */
+const cleanCount = (input: unknown): number | null =>
+  typeof input === 'number' && Number.isInteger(input) && input > 0 && input < 1_000_000
+    ? input
+    : null;
+
 /** The longest stretch one event may claim: GA's own session window. */
 const MAX_ENGAGEMENT_MS = 30 * 60 * 1000;
 
@@ -96,7 +112,9 @@ const SITE_HOST = 'games.okhten.com';
 
 /**
  * Where the visit came from — an origin such as `https://www.google.com/`,
- * never a path or a query, and nothing from this site itself.
+ * never a path or a query, and nothing from this site itself or from the
+ * Google sign-in page a visit comes back through. Dropped here rather than
+ * only in the page, so tabs still running an older page are covered too.
  */
 function cleanReferrer(input: unknown): string | null {
   if (typeof input !== 'string') return null;
@@ -104,63 +122,65 @@ function cleanReferrer(input: unknown): string | null {
     const url = new URL(input);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     if (url.hostname === SITE_HOST) return null;
+    if (SIGN_IN_HOSTS.includes(url.hostname)) return null;
     return `${url.protocol}//${url.hostname}/`;
   } catch {
     return null;
   }
 }
 
-/** GA's own spelling of the engines it files under Organic Search. */
-const SEARCH_ENGINES: readonly [RegExp, string][] = [
-  [/(^|\.)google\./, 'google'],
-  [/(^|\.)bing\.com$/, 'bing'],
-  [/(^|\.)(yandex\.[a-z.]+|ya\.ru)$/, 'yandex'],
-  [/(^|\.)duckduckgo\.com$/, 'duckduckgo'],
-  [/(^|\.)yahoo\./, 'yahoo'],
-  [/(^|\.)baidu\.com$/, 'baidu'],
-  [/(^|\.)ecosia\.org$/, 'ecosia'],
-  [/^search\.brave\.com$/, 'brave'],
-  [/(^|\.)qwant\.com$/, 'qwant'],
-  [/(^|\.)startpage\.com$/, 'startpage']
-];
-
-/** A campaign label from the landing address: short, no spaces or markup. */
-const cleanTag = (value: string | null): string | null =>
-  value && /^[\w.+-]{1,100}$/.test(value) ? value : null;
-
-type TrafficSource = { source: string; medium: string; campaign?: string };
+type Hit = {
+  name: string;
+  clientId: string;
+  sessionId: number;
+  sessionCount: number | null;
+  path: string;
+  params: unknown;
+  engagementMs: number;
+  referrer: string | null;
+  /** The visit's first event. */
+  entry: boolean;
+  /** This browser's first event ever. */
+  firstVisit: boolean;
+  /** GA's rule, applied by the page: 10 s on screen or a second page view. */
+  engaged: boolean;
+};
 
 /**
- * Where a visit came from, in GA's terms, on its first event only.
+ * One event in gtag's own wire format.
  *
- * gtag works this out itself from the landing address and the referrer and
- * puts it on its own session_start, which this protocol may not send — so for
- * every visit read "Unassigned". `campaign_details` is the
- * protocol's documented way to say it instead. The order is gtag's: campaign
- * tags on the landing address, then the referring site (a search engine is
- * organic, anything else a referral), and with neither, direct.
+ * `_fv` and `_ss` are how gtag tells GA that a hit opens a browser's first
+ * visit and a new session; GA then records first_visit and session_start
+ * itself and takes the session's channel from that hit's `dl` (campaign
+ * tags) and `dr` (referring site). `seg` is the engaged-session flag.
  */
-function trafficSource(entry: unknown, referrer: string | null, path: string): TrafficSource | null {
-  if (entry !== true) return null;
+function buildHit(hit: Hit): URLSearchParams {
+  const query = new URLSearchParams({
+    v: '2',
+    tid: GA_MEASUREMENT_ID,
+    cid: hit.clientId,
+    sid: String(hit.sessionId),
+    seg: hit.engaged ? '1' : '0',
+    en: hit.name,
+    // Assembled here from the cleaned path, never taken from the client.
+    dl: `https://${SITE_HOST}${hit.path}`,
+    _et: String(hit.engagementMs)
+  });
 
-  const query = new URL(path, 'https://placeholder.invalid').searchParams;
-  const tagged = cleanTag(query.get('utm_source'));
-  if (tagged) {
-    const campaign = cleanTag(query.get('utm_campaign'));
-    return {
-      source: tagged,
-      medium: cleanTag(query.get('utm_medium')) ?? '(not set)',
-      ...(campaign ? { campaign } : {})
-    };
+  if (hit.sessionCount) query.set('sct', String(hit.sessionCount));
+  if (hit.referrer) query.set('dr', hit.referrer);
+  if (hit.firstVisit) query.set('_fv', '1');
+  if (hit.entry) {
+    query.set('_nsi', '1');
+    query.set('_ss', '1');
   }
 
-  if (referrer) {
-    const host = new URL(referrer).hostname.replace(/^www\./, '');
-    const engine = SEARCH_ENGINES.find(([pattern]) => pattern.test(host));
-    return engine ? { source: engine[1], medium: 'organic' } : { source: host, medium: 'referral' };
+  for (const [key, value] of Object.entries(cleanParams(hit.params))) {
+    if (key === 'page_path') continue; // `dl` carries the page
+    query.set(typeof value === 'number' ? `epn.${key}` : `ep.${key}`, String(value));
   }
 
-  return { source: '(direct)', medium: '(none)' };
+  return query;
 }
 
 /**
@@ -171,97 +191,17 @@ function trafficSource(entry: unknown, referrer: string | null, path: string): T
  * — and Vercel only applies a new variable on the next deploy, so "I added
  * the key" and "the key is live" are different statements.
  *
- * Says whether a secret is present, never what it is, and nothing about any
- * visitor. That analytics exists is already on the consent banner and in the
- * privacy policy, so this gives nothing away that the site does not announce.
+ * `GA_API_SECRET` is no longer sent anywhere (this protocol takes none), but
+ * its presence is still the switch, so a preview or a local server collects
+ * nothing. Says whether it is present, never what it is. Whether events
+ * arrive is answered by GA's Realtime report: this protocol answers 204 to
+ * anything, so there is no verdict to ask for.
  */
-/**
- * The exact shape sent to Google.
- *
- * Shared with the validator below on purpose: a self-check that builds its
- * own payload proves only that the self-check works.
- */
-function buildPayload(
-  name: string,
-  clientId: string,
-  sessionId: number,
-  path: string,
-  params: unknown,
-  engagementMs = 1,
-  referrer: string | null = null,
-  traffic: TrafficSource | null = null
-) {
-  return {
-    client_id: clientId,
-    events: [
-      // Applies to the events sent with it and after it, so it goes first.
-      ...(traffic ? [{ name: 'campaign_details', params: traffic }] : []),
-      {
-        name,
-        params: {
-          ...cleanParams(params),
-          page_location: `https://${SITE_HOST}${path}`,
-          page_path: path,
-          // Both are needed for GA to count sessions and engagement.
-          engagement_time_msec: engagementMs,
-          session_id: sessionId,
-          // The standard "Page referrer" dimension, next to the channel
-          // that campaign_details gives the session.
-          ...(referrer ? { page_referrer: referrer } : {})
-        }
-      }
-    ]
-  };
-}
-
-/**
- * Asks Google whether it would accept what we send.
- *
- * GA drops a malformed event in silence on the real endpoint, so "the key is
- * set" and "the events arrive" are still different statements. The debug
- * endpoint answers the second one. Only reached with `?validate=1`, returns
- * Google's own verdict about our payload shape, and carries no secret and no
- * visitor data.
- */
-async function validate(apiSecret: string) {
-  const probe = buildPayload(
-    'page_view',
-    '00000000-0000-4000-8000-000000000000',
-    1700000000,
-    '/health-check',
-    { game: 'validation' },
-    1,
-    'https://www.google.com/',
-    { source: 'google', medium: 'organic' }
-  );
-
-  const res = await fetch(
-    `https://www.google-analytics.com/debug/mp/collect?measurement_id=${GA_MEASUREMENT_ID}&api_secret=${apiSecret}`,
-    { method: 'POST', body: JSON.stringify(probe) }
-  );
-
-  const report = (await res.json()) as { validationMessages?: unknown[] };
-  const messages = report.validationMessages ?? [];
-
-  return {
-    accepted: Array.isArray(messages) && messages.length === 0,
-    messages
-  };
-}
-
-export async function GET(request: Request) {
-  const apiSecret = process.env.GA_API_SECRET;
-  const base = { configured: Boolean(apiSecret), measurementId: GA_MEASUREMENT_ID };
-
-  if (!apiSecret || new URL(request.url).searchParams.get('validate') !== '1') {
-    return NextResponse.json(base);
-  }
-
-  try {
-    return NextResponse.json({ ...base, ...(await validate(apiSecret)) });
-  } catch {
-    return NextResponse.json({ ...base, accepted: null, messages: ['validation call failed'] });
-  }
+export async function GET() {
+  return NextResponse.json({
+    configured: Boolean(process.env.GA_API_SECRET),
+    measurementId: GA_MEASUREMENT_ID
+  });
 }
 
 export async function POST(request: Request) {
@@ -270,8 +210,7 @@ export async function POST(request: Request) {
   // do with the answer anyway.
   const ok = () => new NextResponse(null, { status: 204 });
 
-  const apiSecret = process.env.GA_API_SECRET;
-  if (!apiSecret) return ok(); // not configured: collect nothing
+  if (!process.env.GA_API_SECRET) return ok(); // not configured: collect nothing
 
   let payload: unknown;
   try {
@@ -280,8 +219,10 @@ export async function POST(request: Request) {
     return ok();
   }
 
-  const { name, clientId, sessionId, path, params, engagementMs, referrer, entry } =
-    (payload ?? {}) as Record<string, unknown>;
+  const {
+    name, clientId, sessionId, sessionCount, path, params, engagementMs, referrer,
+    entry, firstVisit, engaged
+  } = (payload ?? {}) as Record<string, unknown>;
 
   if (typeof name !== 'string' || !KNOWN_EVENTS.has(name)) return ok();
 
@@ -292,19 +233,23 @@ export async function POST(request: Request) {
   // than folded into the browser's, which is what the first version did.
   const session = cleanSessionId(sessionId) ?? Math.floor(Date.now() / 1000);
 
-  const cleanedPath = cleanPath(path);
-  const cleanedReferrer = cleanReferrer(referrer);
-
-  const body = buildPayload(
-    name, id, session, cleanedPath, params, cleanEngagement(engagementMs), cleanedReferrer,
-    trafficSource(entry, cleanedReferrer, cleanedPath)
-  );
+  const hit = buildHit({
+    name,
+    clientId: id,
+    sessionId: session,
+    sessionCount: cleanCount(sessionCount),
+    path: cleanPath(path),
+    params,
+    engagementMs: cleanEngagement(engagementMs),
+    referrer: cleanReferrer(referrer),
+    entry: entry === true,
+    firstVisit: firstVisit === true,
+    engaged: engaged === true
+  });
 
   try {
-    await fetch(
-      `${GA_ENDPOINT}?measurement_id=${GA_MEASUREMENT_ID}&api_secret=${apiSecret}`,
-      { method: 'POST', body: JSON.stringify(body) }
-    );
+    // No body and no headers of the visitor's: what Google gets is this URL.
+    await fetch(`${GA_ENDPOINT}?${hit}`, { method: 'POST' });
   } catch {
     // Google being unreachable is not the player's problem.
   }

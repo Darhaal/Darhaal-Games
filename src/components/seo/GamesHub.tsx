@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { GAMES_CONTENT, HUB_CONTENT, type Locale } from '@/content/games';
+import { HUB_CONTENT, LISTED_GAMES, type Locale } from '@/content/games';
 import { GAME_COUNT_COPY } from '@/content/gameCount';
 import { breadcrumbJsonLd, faqPageJsonLd, gameListJsonLd, localizedPath } from '@/lib/seo';
 import JsonLd from './JsonLd';
@@ -63,7 +63,7 @@ export default function GamesHub({ locale }: { locale: Locale }) {
 
   return (
     <PublicShell locale={locale}>
-      <JsonLd data={gameListJsonLd(GAMES_CONTENT, locale)} />
+      <JsonLd data={gameListJsonLd(LISTED_GAMES, locale)} />
       <JsonLd data={faqPageJsonLd(hub.faq)} />
       <JsonLd
         data={breadcrumbJsonLd(locale, [{ name: t.crumbGames, path: '/games' }])}
@@ -87,7 +87,7 @@ export default function GamesHub({ locale }: { locale: Locale }) {
 
       <section className="max-w-6xl mx-auto px-4 md:px-6 pb-6">
         <div className="grid gap-4 md:gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {GAMES_CONTENT.map((game) => {
+          {LISTED_GAMES.map((game) => {
             const copy = game.locales[locale];
             const range =
               game.players.min === game.players.max

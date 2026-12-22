@@ -24,7 +24,7 @@ export default function PrivacyPolicy({ locale }: { locale: Locale }) {
   );
 
   return (
-    <PublicShell locale={locale}>
+    <PublicShell locale={locale} path="/privacy">
       <JsonLd
         data={breadcrumbJsonLd(locale, [
           { name: t.title, path: '/privacy' }

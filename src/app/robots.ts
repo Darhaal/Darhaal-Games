@@ -19,7 +19,12 @@ export default function robots(): MetadataRoute.Robots {
           '/create',
           '/achievements',
           '/reset-password',
-          '/api/'
+          '/api/',
+          // A game page's Play goes to the home page with ?returnUrl=…. Those
+          // URLs are the home page again (canonical → /), and rel="nofollow"
+          // did not stop Googlebot: on 2026-11-12 ten of its forty page
+          // fetches on this host went to them. `*` also covers /ru and /uk.
+          '/*?returnUrl='
         ]
       }
     ],

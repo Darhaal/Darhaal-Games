@@ -179,33 +179,66 @@ describe('nothing is sent before consent', () => {
     writeConsent('granted');
     track(GA_EVENTS.lobbyCreated, { game: 'coup' });
 
-    // A first visit sends new_visitor along with the event itself.
-    expect(posted).toEqual(['/api/analytics', '/api/analytics']);
+    // One post per event: a browser's first visit is a flag on its first
+    // event, not an event of its own.
+    expect(posted).toEqual(['/api/analytics']);
     // The browser must never address Google directly — that is the whole
     // reason this arrangement exists.
     expect(posted.some((u) => u.includes('google'))).toBe(false);
   });
 
-  it('announces a new browser once, not on every event', async () => {
-    const { track, writeConsent } = await import('@/lib/analytics');
-    writeConsent('granted');
-    track(GA_EVENTS.lobbyCreated, { game: 'coup' });
-    track(GA_EVENTS.lobbyJoined, { game: 'coup' });
-
-    expect(posted).toHaveLength(3);
-  });
-
-  it('marks only a visit\'s first events as its entry, for the channel', async () => {
+  /** What the page posted, event by event. */
+  const capture = () => {
     const bodies: Record<string, unknown>[] = [];
     vi.stubGlobal('navigator', {
       sendBeacon: (_url: string, blob: { parts: string[] }) => { bodies.push(JSON.parse(blob.parts[0])); return true; }
     });
+    return bodies;
+  };
+
+  it('marks a new browser once, not on every event', async () => {
+    const bodies = capture();
     const { track, writeConsent } = await import('@/lib/analytics');
     writeConsent('granted');
     track(GA_EVENTS.lobbyCreated, { game: 'coup' });
     track(GA_EVENTS.lobbyJoined, { game: 'coup' });
 
-    expect(bodies.map((b) => b.entry)).toEqual([true, true, undefined]);
+    expect(bodies.map((b) => b.firstVisit)).toEqual([true, undefined]);
+  });
+
+  it('marks only a visit\'s first event as its entry, for the channel', async () => {
+    const bodies = capture();
+    const { track, writeConsent } = await import('@/lib/analytics');
+    writeConsent('granted');
+    track(GA_EVENTS.lobbyCreated, { game: 'coup' });
+    track(GA_EVENTS.lobbyJoined, { game: 'coup' });
+
+    expect(bodies.map((b) => b.entry)).toEqual([true, undefined]);
+  });
+
+  it('counts the visits of a browser', async () => {
+    const bodies = capture();
+    const { track, writeConsent } = await import('@/lib/analytics');
+    writeConsent('granted');
+    track(GA_EVENTS.lobbyCreated, { game: 'coup' });
+    // Half an hour and a bit later: a new visit, the second.
+    const stored = JSON.parse(store.get('darhaal.analytics-session.v1') ?? '{}');
+    store.set('darhaal.analytics-session.v1', JSON.stringify({ ...stored, seen: Date.now() - 31 * 60 * 1000 }));
+    track(GA_EVENTS.lobbyCreated, { game: 'coup' });
+
+    expect(bodies.map((b) => b.sessionCount)).toEqual([1, 2]);
+    expect(bodies.map((b) => b.entry)).toEqual([true, true]);
+  });
+
+  it('calls a visit engaged from its second page view, as GA does', async () => {
+    const bodies = capture();
+    const { track, writeConsent } = await import('@/lib/analytics');
+    writeConsent('granted');
+    track(GA_EVENTS.pageView, { page_path: '/' });
+    track(GA_EVENTS.lobbyCreated, { game: 'coup' });
+    track(GA_EVENTS.pageView, { page_path: '/play' });
+
+    expect(bodies.map((b) => b.engaged)).toEqual([undefined, undefined, true]);
   });
 
   it('numbers the visit by its start in seconds, as GA4 requires', async () => {
@@ -246,6 +279,27 @@ describe('nothing is sent before consent', () => {
     writeConsent('granted');
 
     expect(() => track(GA_EVENTS.lobbyCreated, { game: 'coup' })).not.toThrow();
+  });
+
+  // document.referrer stays the same for the whole page load, through every
+  // in-app navigation, so a second visit in the same tab did not come from it.
+  it('gives the referrer to the first visit of a page load only', async () => {
+    vi.resetModules();
+    vi.stubGlobal('document', {
+      referrer: 'https://www.google.com/search?q=spyfall',
+      visibilityState: 'hidden',
+      addEventListener: () => {}
+    });
+    const bodies = capture();
+    const { track, writeConsent } = await import('@/lib/analytics');
+    writeConsent('granted');
+    track(GA_EVENTS.pageView, { page_path: '/' });
+    const stored = JSON.parse(store.get('darhaal.analytics-session.v1') ?? '{}');
+    store.set('darhaal.analytics-session.v1', JSON.stringify({ ...stored, seen: Date.now() - 31 * 60 * 1000 }));
+    track(GA_EVENTS.pageView, { page_path: '/play' });
+
+    expect(bodies.map((b) => b.entry)).toEqual([true, true]);
+    expect(bodies.map((b) => b.referrer)).toEqual(['https://www.google.com/', undefined]);
   });
 });
 

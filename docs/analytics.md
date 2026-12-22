@@ -8,39 +8,48 @@ Nothing Google supplies runs in the browser. There is no gtag, no Google
 script tag, no Google cookie.
 
 ```
-page  ──POST──▶  /api/analytics  ──▶  GA4 Measurement Protocol
+page  ──POST──▶  /api/analytics  ──▶  GA4 /g/collect (gtag's wire format)
 ```
 
-The page posts `{ name, clientId, sessionId, path, params, engagementMs,
-referrer }` to this site's own route handler. The handler validates it,
-cleans it again, builds the page address itself and forwards it to Google.
+The page posts `{ name, clientId, sessionId, sessionCount, path, params,
+engagementMs, referrer, entry, firstVisit, engaged }` to this site's own
+route handler. The handler validates it, cleans it again, builds the page
+address itself and forwards one hit to Google. No header of the visitor's
+request goes with it — no IP address, no browser string.
 
 ## Sessions, engagement, new visitors, source
 
-What the Measurement Protocol needs, and what it will not do (fixed
-2026-11-09, after a week of GA4 reporting zeros):
+Since 2026-11-19 the server speaks gtag's own collection protocol
+(`https://www.google-analytics.com/g/collect`, `v=2`), not the Measurement
+Protocol. The Measurement Protocol may not carry gtag's first-visit,
+session-start or engaged-session markers, and GA builds New users, Engaged
+sessions and every session's channel from exactly those. Under it they read
+0, 0 and "Unassigned" — checked in GA on 2026-11-17, a full day after
+`campaign_details` (2.15.5) had been tried as the documented substitute. The
+owner chose this transport over loading gtag in the browser on 2026-11-19.
 
-- **`session_id` is the visit's start in Unix seconds.** GA4 accepts only a
-  positive integer. It used to be a UUID, so no session was ever counted.
-- **`engagement_time_msec` is real.** The page measures visible time since
-  the previous event (a hidden tab does not count) and sends the last page's
-  share as `page_engagement` when the tab is hidden. It was a constant 1 ms.
-- **New visitors are the `new_visitor` event**, sent once per browser id.
-  `first_visit`, `session_start` and `user_engagement` are reserved names GA4
-  refuses over this protocol, so the built-in "New users" stays at zero.
-- **The channel is a `campaign_details` event** sent ahead of a visit's
-  first event (the client marks it `entry`). The protocol may not send
-  gtag's `session_start`, which is where gtag puts source/medium, so every
-  session read "Unassigned"; `campaign_details` is the protocol's documented
-  substitute. The server decides it in gtag's order: `utm_source` /
-  `utm_medium` / `utm_campaign` on the landing address (plain labels only),
-  else the referrer — a search engine is `google` / `organic` and so on, any
-  other site is its host / `referral` — else `(direct)` / `(none)`.
-- **`page_referrer` is an origin only** (`https://www.google.com/`), on a
-  visit's first event, never a path or a search query.
-- **Realtime's "First user …" cards** come from `first_visit`, which this
-  protocol cannot send, so they may stay "(not set)". The channel shows in
-  *Traffic acquisition* (session default channel group).
+This protocol is the one every gtag page uses, but Google does not document
+it. If GA stops showing visits, look here first. It answers 204 to
+anything, so the only check is GA's Realtime report.
+
+What each hit carries, and who decides it:
+
+| field | meaning | decided by |
+|---|---|---|
+| `cid` | the browser's random id (UUID) | page, checked by server |
+| `sid` | the visit's start in Unix seconds — GA4 needs a positive integer | page, checked by server |
+| `sct` | which visit of this browser it is | page (stored with the visit) |
+| `_fv=1` | this browser's first event: GA records `first_visit` (New users) | page (`firstVisit`) |
+| `_ss=1`, `_nsi=1` | the visit's first event: GA records `session_start` and takes the channel from this hit | page (`entry`) |
+| `seg` | `1` once the visit is engaged: 10 s on screen or a second page view, GA's rule | page (`engaged`) |
+| `_et` | visible time since the previous event; a hidden tab does not count | page, capped by server |
+| `dl` | the page address, **built by the server** from the cleaned path; campaign tags on it give the channel | server |
+| `dr` | the referring site as an origin only (`https://www.google.com/`), on the visit's first event, and only the first visit of a page load (`document.referrer` does not change on in-app navigation); never `accounts.google.com`, the sign-in page a visit comes back through | page, cut to origin and filtered by server (`SIGN_IN_HOSTS`) |
+| `en`, `ep.*`, `epn.*` | the event and its allow-listed parameters (text and numbers) | server |
+
+The last page of a visit sends its visible time as `page_engagement` when
+the tab is hidden. On a new visit, the time since the previous event belongs
+to the old visit and is not counted.
 
 ## Why, and not as a preference
 
@@ -75,20 +84,23 @@ With the browser out of the loop, the address is a string
 - any parameter not in `ALLOWED_PARAMS` — dropped, not forwarded
 - `id`, `code`, `returnUrl`, `token`, `access_token` in the path — replaced
   with `redacted`, **again**, because the client's pass is not trusted
-- a `page_location` supplied by the client — ignored; the server builds it
+- a `page_location` or `dl` supplied by the client — ignored; the server builds it
 - anything at all, if `GA_API_SECRET` is unset
 
 It answers `204` in every case. A measurement endpoint that reports on itself
 is a way to probe the site.
 
 The visitor's IP does not reach Google either: the request comes from the
-server, and `ip_override` is deliberately not sent.
+server, and no header of the visitor's request is forwarded — no IP, no
+user agent, no cookie.
 
 ## Configuration
 
-`GA_API_SECRET` — created in GA4 under *Admin → Data Streams → the stream →
-Measurement Protocol API secrets*, then set in Vercel as an environment
-variable. It is a secret: server-side only, never `NEXT_PUBLIC_`.
+`GA_API_SECRET` — set in Vercel as an environment variable (it was created
+in GA4 under *Admin → Data Streams → the stream → Measurement Protocol API
+secrets*). Since the move to `/g/collect` it is not sent anywhere; its
+presence is still the on-switch, so previews and local servers collect
+nothing. Keep it server-side only, never `NEXT_PUBLIC_`.
 
 Without it the route collects nothing and the site behaves exactly as if
 analytics were off.
@@ -120,8 +132,7 @@ moment it is created, so it is worth doing all of them at once.
 ## Is it actually running?
 
 ```
-GET /api/analytics             → { configured, measurementId }
-GET /api/analytics?validate=1  → … plus { accepted, messages }
+GET /api/analytics  → { configured, measurementId }
 ```
 
 `configured` says whether this deployment has `GA_API_SECRET`. Vercel applies
@@ -129,13 +140,12 @@ a new environment variable only on the next deploy, so "the key was added" and
 "the key is live" are different statements and this is the one that answers
 the second.
 
-`validate=1` sends a probe to Google's debug endpoint and returns Google's own
-verdict — GA drops a malformed event in silence on the real endpoint, so a set
-key does not by itself mean events arrive. The probe is built by the same
-function as a real event; a self-check that builds its own payload proves only
-that the self-check works.
+Whether events arrive is answered by GA itself: *Reports → Realtime* shows a
+visit within a minute. `/g/collect` answers 204 to anything, so there is no
+verdict to ask for (the old `validate=1` asked the Measurement Protocol's
+debug endpoint, which does not judge this protocol).
 
-Neither carries a secret or anything about a visitor. That analytics exists is
+It carries a secret or anything about a visitor. That analytics exists is
 already on the consent banner and in the privacy policy.
 
 ## Checking it

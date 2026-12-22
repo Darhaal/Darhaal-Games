@@ -2,8 +2,8 @@
  * Analytics: what is measured, and what is refused.
  *
  * Nothing Google supplies runs in the browser. The page posts an event to
- * this site's own route handler, which forwards it to GA4 over the
- * Measurement Protocol. That is not a stylistic preference — see
+ * this site's own route handler, which forwards it to GA4 in gtag's own
+ * wire format, built there. That is not a stylistic preference — see
  * docs/analytics.md. gtag attaches the page address to every hit and fills
  * that field itself, and on this site a game screen's address contains the
  * room id, which for a private room is the whole of its security. Four
@@ -48,6 +48,13 @@ export const CLIENT_ID_KEY = 'darhaal.analytics-client.v1';
 export const SESSION_KEY = 'darhaal.analytics-session.v1';
 export const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
+/**
+ * Pages a visit passes through on its way back from signing in. Arriving from
+ * one is the visit coming home, not a site that sent it: on 2026-11-20 GA
+ * credited 8 of the day's 12 visits to accounts.google.com as "Referral".
+ */
+export const SIGN_IN_HOSTS: readonly string[] = ['accounts.google.com'];
+
 export type ConsentChoice = 'granted' | 'denied';
 
 /**
@@ -75,12 +82,6 @@ export const GA_EVENTS = {
   rematchStarted: 'rematch_started',
   roomClosed: 'room_closed',
   appError: 'app_error',
-  /**
-   * A browser seen for the first time. GA4 refuses its own `first_visit`
-   * over the Measurement Protocol (a reserved name), so "new users" there
-   * stays at zero; this event's count is the number instead.
-   */
-  newVisitor: 'new_visitor',
   /** Carries the last page's visible time when the tab is hidden or closed. */
   pageEngagement: 'page_engagement'
 } as const;

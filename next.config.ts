@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "flagcdn.com" },      // country flags (Flager)
       { protocol: "https", hostname: "**.supabase.co" },   // uploaded avatars (storage)
+      // Google profile photos: a Google sign-in stores one as avatar_url (43 of
+      // 50 accounts in Nov 2026). Without this the optimizer answered 400 and
+      // every such avatar was blank. The optimizer proxies it, so a visitor's
+      // browser never contacts Google for another player's photo.
+      { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
     // Avatars are now rendered by our own /avatar/[seed] route, so no external
     // host is needed for them. SVG stays enabled for that route, behind a strict CSP.

@@ -4,9 +4,10 @@ import { APP_NAME } from '@/constants/app';
 /**
  * Shared Open Graph card renderer.
  *
- * Used by the root card and by every game page's `opengraph-image` route, so
- * social previews stay visually identical across the site. Rendered at build
- * time — these routes sit on statically generated pages.
+ * Used by every game page's `opengraph-image` route, so their social previews
+ * stay alike. Rendered at build time — these routes sit on statically
+ * generated pages. The home page has a picture of its own instead
+ * (`src/app/opengraph-image.png`, made from scripts/og-home/og.html).
  */
 
 export const OG_SIZE = { width: 1200, height: 630 };

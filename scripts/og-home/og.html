@@ -1,0 +1,224 @@
+<!doctype html>
+<!--
+  The home page's link preview (src/app/opengraph-image.png and the ru/uk copies).
+  The boards are drawn here from the games' own recipes: surface cells on a line
+  grid, seat colours from src/games/palette.ts, the Geist font. Variant "wall"
+  is the one the owner chose on 2026-12-17; "collage" and "night" were the others.
+  Render: SHOT_PLAYWRIGHT=<a playwright package> node render.mjs og.html <outdir> wall:en wall:ru wall:uk
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page: #F8FAFC; --surface: #FFFFFF; --line: #E6E1DC; --divider: #F1F5F9;
+    --ink: #1A1F26; --muted: #8A9099; --accent: #9e1316; --warm: #F5F5F0; --night: #1A1F26;
+    --g: #16a34a; --a: #d97706; --b: #2563eb; --r: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: 'Geist', Arial, sans-serif; background: var(--page); color: var(--ink); position: relative; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+          box-shadow: 0 1px 2px rgba(26,31,38,.06), 0 18px 40px -18px rgba(26,31,38,.28); padding: 16px; position: absolute; }
+  .label { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .18em; color: var(--muted); }
+  .cap { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .cap .dot { width: 8px; height: 8px; border-radius: 99px; }
+
+  /* square boards: surface cells on a line grid */
+  .grid { display: grid; background: var(--line); gap: 2px; padding: 2px; border-radius: 6px; }
+  .cell { background: var(--surface); position: relative; aspect-ratio: 1; }
+  .disc { position: absolute; inset: 8%; border-radius: 999px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.14); }
+  .hint { position: absolute; inset: 0; margin: auto; width: 26%; height: 26%; border-radius: 99px; opacity: .7; }
+
+  .ms .cell { display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; }
+  .ms .hid { background: var(--line); border-right: 4px solid #CFC8BA; border-bottom: 4px solid #CFC8BA; }
+  .ms .mine { background: var(--accent); }
+  .n1 { color: #2563eb } .n2 { color: #059669 } .n3 { color: #dc2626 } .n4 { color: #4338ca }
+
+  .bs .ship { background: var(--ink); }
+  .bs .hit { background: var(--accent); }
+  .bs .hit::after, .bs .x::after { content: '×'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 900; font-size: 18px; line-height: 1; }
+  .bs .miss::after { content: ''; position: absolute; inset: 0; margin: auto; width: 22%; height: 22%; border-radius: 99px; background: rgba(138,144,153,.45); }
+
+  .flag { width: 96px; height: 72px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; display: block; }
+
+  /* text block */
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 52px; height: 52px; }
+  .brand span { font-size: 15px; font-weight: 900; letter-spacing: .2em; text-transform: uppercase; }
+  .title { font-weight: 900; letter-spacing: -0.04em; line-height: .95; }
+  .line { color: var(--muted); font-weight: 500; line-height: 1.3; text-wrap: balance; }
+  .bar { width: 72px; height: 8px; border-radius: 99px; background: var(--accent); }
+  .url { font-size: 13px; font-weight: 900; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+
+  body.dark { background: var(--night); }
+  body.dark .title { color: #fff; }
+  body.dark .line { color: #9BA3AF; }
+  body.dark .brand span { color: #fff; }
+  body.dark .url { color: #9BA3AF; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const G = 'var(--g)', A = 'var(--a)', B = 'var(--b)';
+const soft = (c, p) => `color-mix(in srgb, ${c} ${p}%, var(--surface))`;
+
+function reversi(size) {
+  // 8x8 mid-game position; g = green seat, a = amber seat, h = legal move for green
+  const rows = [
+    '........',
+    '...h....',
+    '..aag...',
+    '.hgaga..',
+    '..agga..',
+    '...aaah.',
+    '....g...',
+    '........'];
+  let cells = '';
+  for (const r of rows) for (const ch of r) {
+    if (ch === 'g' || ch === 'a') cells += `<div class="cell"><div class="disc" style="background:${ch === 'g' ? G : A}"></div></div>`;
+    else if (ch === 'h') cells += `<div class="cell" style="background:${soft(G, 14)}"><div class="hint" style="background:${G}"></div></div>`;
+    else cells += `<div class="cell"></div>`;
+  }
+  return `<div class="grid" style="grid-template-columns:repeat(8,1fr);width:${size}px">${cells}</div>`;
+}
+
+function minesweeper(size) {
+  const rows = [
+    '11#####',
+    '.12####',
+    '..1F3##',
+    '..112#F',
+    '....1M#',
+    '1121111',
+    '#F#1...'];
+  let cells = '';
+  for (const r of rows) for (const ch of r) {
+    if (ch === '#') cells += `<div class="cell hid"></div>`;
+    else if (ch === 'F') cells += `<div class="cell hid"><svg width="16" height="16" viewBox="0 0 24 24" fill="#9e1316" stroke="#9e1316" stroke-width="2" stroke-linejoin="round"><path d="M5 22V3"/><path d="M5 4h12l-3 4 3 4H5z"/></svg></div>`;
+    else if (ch === 'M') cells += `<div class="cell mine"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#fff" stroke-width="2"/></svg></div>`;
+    else if (ch === '.') cells += `<div class="cell"></div>`;
+    else cells += `<div class="cell n${ch}">${ch}</div>`;
+  }
+  return `<div class="grid ms" style="grid-template-columns:repeat(7,1fr);width:${size}px">${cells}</div>`;
+}
+
+function battleship(size) {
+  const rows = [
+    '..o.....',
+    '.SSSS..o',
+    '......o.',
+    '.o..X...',
+    '....X.S.',
+    'o...H.S.',
+    '......S.',
+    '.SS.o...'];
+  let cells = '';
+  for (const r of rows) for (const ch of r) {
+    const cls = ch === 'S' ? 'ship' : ch === 'X' ? 'hit' : ch === 'H' ? 'hit' : ch === 'o' ? 'miss' : '';
+    cells += `<div class="cell ${cls}"></div>`;
+  }
+  return `<div class="grid bs" style="grid-template-columns:repeat(8,1fr);width:${size}px">${cells}</div>`;
+}
+
+function dots(size) {
+  // 5x5 dots; horizontal h[r][c], vertical v[r][c]; owner per box
+  const n = 5, step = size / (n - 1);
+  const H = { '0,0': G, '0,1': A, '1,0': G, '1,1': G, '2,2': A, '3,2': A, '2,1': A, '1,2': A, '4,0': G, '4,3': A, '0,3': G, '1,3': A };
+  const V = { '0,0': G, '0,1': G, '0,2': A, '1,2': A, '1,3': A, '2,2': A, '2,0': G, '3,3': A, '3,4': G, '0,4': A };
+  const boxes = { '0,0': G, '1,2': A };
+  let s = `<svg width="${size + 16}" height="${size + 16}" viewBox="-8 -8 ${size + 16} ${size + 16}">`;
+  for (const k in boxes) { const [r, c] = k.split(',').map(Number); s += `<rect x="${c * step}" y="${r * step}" width="${step}" height="${step}" fill="${boxes[k] === G ? '#16a34a' : '#d97706'}" opacity=".16"/>`; }
+  const col = (c) => c === G ? '#16a34a' : '#d97706';
+  for (const k in H) { const [r, c] = k.split(',').map(Number); s += `<line x1="${c * step}" y1="${r * step}" x2="${(c + 1) * step}" y2="${r * step}" stroke="${col(H[k])}" stroke-width="6" stroke-linecap="round"/>`; }
+  for (const k in V) { const [r, c] = k.split(',').map(Number); s += `<line x1="${c * step}" y1="${r * step}" x2="${c * step}" y2="${(r + 1) * step}" stroke="${col(V[k])}" stroke-width="6" stroke-linecap="round"/>`; }
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) s += `<circle cx="${c * step}" cy="${r * step}" r="6" fill="#1A1F26"/>`;
+  return s + '</svg>';
+}
+
+function wallrush(size) {
+  // 7x7 cells; pawns + a few walls in the grooves
+  const n = 7, gap = 6, cell = (size - gap * (n + 1)) / n;
+  let s = `<div style="position:relative;width:${size}px;height:${size}px;background:var(--line);border-radius:6px">`;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+    s += `<div style="position:absolute;left:${gap + c * (cell + gap)}px;top:${gap + r * (cell + gap)}px;width:${cell}px;height:${cell}px;background:var(--surface)"></div>`;
+  const pawn = (r, c, color) => `<div style="position:absolute;left:${gap + c * (cell + gap) + cell * .18}px;top:${gap + r * (cell + gap) + cell * .18}px;width:${cell * .64}px;height:${cell * .64}px;border-radius:99px;background:${color};box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)"></div>`;
+  const wallH = (r, c, color) => `<div style="position:absolute;left:${gap + c * (cell + gap)}px;top:${r * (cell + gap) + 1}px;width:${cell * 2 + gap}px;height:${gap - 2}px;border-radius:9px;background:${color}"></div>`;
+  const wallV = (r, c, color) => `<div style="position:absolute;top:${gap + r * (cell + gap)}px;left:${c * (cell + gap) + 1}px;height:${cell * 2 + gap}px;width:${gap - 2}px;border-radius:9px;background:${color}"></div>`;
+  s += wallH(3, 2, '#16a34a') + wallH(2, 4, '#d97706') + wallV(4, 3, '#d97706') + wallV(1, 2, '#16a34a') + wallH(5, 0, '#2563eb');
+  s += pawn(4, 3, '#16a34a') + pawn(2, 3, '#d97706') + pawn(5, 5, '#2563eb');
+  return s + '</div>';
+}
+
+function flags() {
+  const f = ['jp', 'br', 'se', 'ke', 'ua'];
+  return `<div style="display:flex;gap:10px">${f.map(x => `<img class="flag" src="../../public/flags/4x3/${x}.svg">`).join('')}</div>`;
+}
+
+const cap = (name, color) => `<div class="cap"><span class="label">${name}</span><span class="dot" style="background:${color}"></span></div>`;
+const TITLE = 'Darhaal Games';
+const LINES = { en: 'Board and logic games online with friends — free, no download.', ru: 'Настольные и логические игры онлайн с друзьями — бесплатно и без установки.', uk: 'Настільні та логічні ігри онлайн із друзями — безкоштовно й без встановлення.' };
+const LINE = LINES[new URLSearchParams(location.search).get('lang') || 'en'];
+
+const V = {
+  // 1: light page, text left, a fan of real-looking boards on the right
+  collage() {
+    return `
+    <div style="position:absolute;left:72px;top:64px;width:470px;height:502px;display:flex;flex-direction:column;justify-content:space-between">
+      <div class="brand"><img src="../../public/logo512.png"><span>Darhaal Games</span></div>
+      <div>
+        <div class="bar" style="margin-bottom:28px"></div>
+        <div class="title" style="font-size:88px">Darhaal<br>Games</div>
+        <div class="line" style="font-size:27px;margin-top:24px">${LINE}</div>
+      </div>
+      <div class="url">games.okhten.com</div>
+    </div>
+    <div class="card" style="left:570px;top:40px;transform:rotate(-5deg)">${cap('Reversi', '#16a34a')}${reversi(250)}</div>
+    <div class="card" style="left:862px;top:-34px;transform:rotate(4deg)">${cap('Minesweeper', '#2563eb')}${minesweeper(240)}</div>
+    <div class="card" style="left:830px;top:300px;transform:rotate(-3deg)">${cap('Battleship', '#9e1316')}${battleship(250)}</div>
+    <div class="card" style="left:612px;top:372px;transform:rotate(5deg)">${cap('Dots &amp; Boxes', '#d97706')}${dots(170)}</div>`;
+  },
+  // 2: dark night background (the old card's colour) with light board cards
+  night() {
+    document.body.classList.add('dark');
+    return `
+    <div style="position:absolute;left:72px;top:64px;width:440px;height:502px;display:flex;flex-direction:column;justify-content:space-between">
+      <div class="brand"><img src="../../public/logo512.png"><span>Darhaal Games</span></div>
+      <div>
+        <div class="bar" style="margin-bottom:28px"></div>
+        <div class="title" style="font-size:84px">Darhaal<br>Games</div>
+        <div class="line" style="font-size:26px;margin-top:24px">${LINE}</div>
+      </div>
+      <div class="url">games.okhten.com</div>
+    </div>
+    <div class="card" style="left:580px;top:36px">${cap('Reversi', '#16a34a')}${reversi(232)}</div>
+    <div class="card" style="left:868px;top:36px">${cap('Wall Rush', '#d97706')}${wallrush(232)}</div>
+    <div class="card" style="left:580px;top:338px;height:256px;width:266px">${cap('Battleship', '#9e1316')}<div style="height:190px;overflow:hidden;border-radius:6px">${battleship(232)}</div></div>
+    <div class="card" style="left:868px;top:338px;height:256px;width:266px">${cap('Minesweeper', '#2563eb')}<div style="height:190px;overflow:hidden;border-radius:6px">${minesweeper(232)}</div></div>`;
+  },
+  // 3: a wall of boards edge to edge, the name on one card in front
+  wall() {
+    return `
+    <div class="card" style="left:-40px;top:-60px;transform:rotate(-4deg)">${reversi(260)}</div>
+    <div class="card" style="left:250px;top:-90px;transform:rotate(3deg)">${minesweeper(250)}</div>
+    <div class="card" style="left:560px;top:-70px;transform:rotate(-2deg)">${wallrush(250)}</div>
+    <div class="card" style="left:880px;top:-50px;transform:rotate(5deg)">${battleship(260)}</div>
+    <div class="card" style="left:-30px;top:330px;transform:rotate(3deg)">${dots(220)}</div>
+    <div class="card" style="left:330px;top:520px;transform:rotate(-2deg)">${flags()}</div>
+    <div class="card" style="left:900px;top:330px;transform:rotate(-4deg)">${reversi(250)}</div>
+    <div class="card" style="left:240px;top:150px;width:720px;padding:40px 52px;border-radius:24px;box-shadow:0 30px 70px -20px rgba(26,31,38,.45)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:22px"><div class="brand"><img src="../../public/logo512.png" style="width:44px;height:44px"><span style="font-size:13px">games.okhten.com</span></div><div class="bar"></div></div>
+      <div class="title" style="font-size:76px">Darhaal Games</div>
+      <div class="line" style="font-size:25px;margin-top:18px">${LINE}</div>
+    </div>`;
+  }
+};
+
+const which = new URLSearchParams(location.search).get('v') || 'collage';
+document.getElementById('root').innerHTML = V[which]();
+</script>
+</body>
+</html>

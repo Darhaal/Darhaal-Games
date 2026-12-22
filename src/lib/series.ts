@@ -1,4 +1,6 @@
 import type { GameId } from '@/games/registry';
+import { flagerWinners } from '@/lib/gameLogic/flager';
+import type { RoundResult } from '@/types/flager';
 import { roundAwards, type SpyfallSide, type SpyfallWinReason } from '@/lib/gameLogic/spyfall';
 
 /**
@@ -40,7 +42,7 @@ const playersOf = (state: unknown): LoosePlayer[] => {
  *   winnerId    minesweeper, coup        — one id, beside a display name
  *   winner      battleship               — one id, despite the name
  *   winner      spyfall                  — a *side*, so the ids are derived
- *   (none)      flager                   — highest score takes it
+ *   (none)      flager                   — derived, by `flagerWinners`
  *
  * An unfinished match has no winner and returns nothing, which is what keeps
  * a tally from counting a room twice.
@@ -65,14 +67,12 @@ export function winnersOf(gameId: GameId, state: unknown): string[] {
 
   if (gameId === 'flager') {
     const scored = playersOf(s).filter(
-      (p) => typeof p.id === 'string' && typeof p.score === 'number'
+      (p): p is { id: string; score: number; history?: RoundResult[] } =>
+        typeof p.id === 'string' && typeof p.score === 'number'
     );
-    if (scored.length === 0) return [];
-
-    const best = Math.max(...scored.map((p) => p.score as number));
-    // A round nobody scored in has no winner rather than four of them.
-    if (best <= 0) return [];
-    return scored.filter((p) => p.score === best).map((p) => p.id as string);
+    const rounds = Array.isArray(s.targetChain) ? s.targetChain.length : 0;
+    const started = typeof s.startedPlayers === 'number' ? s.startedPlayers : undefined;
+    return flagerWinners(scored, rounds, started).map((p) => p.id);
   }
 
   return [];

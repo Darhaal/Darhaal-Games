@@ -226,7 +226,7 @@ key, so a reload of the results, or a leave racing the finish, counts once.
 | Battleship | fleet left afloat | finish, or leaving mid-battle (loss); a room abandoned during placement is nobody's match | `shipsLost`, `shots` (`PlayerBoard.shotsFired`) |
 | Spyfall | your side (each round is a match) | finish, or leaving (loss) | `spy`, `reason`, `caughtSpy`, `wrongAccusation` |
 | Minesweeper | clearing the board first | the moment your own result is settled: win, mine, time-out, someone else winning (loss), or leaving (loss) | `size`, `mines`, `flags`, `safeLeft`, `byFlags` |
-| Flager | top score, ties included; **alone**: more than half the flags | finish, or leaving (loss) | `rounds`, `guessed`, `firstTry`, `lastChance`, `fastest`, `players`; score = points |
+| Flager | top score, ties included, nobody when nobody scored; **alone** from the start: more than half the flags (`flagerWinners`) | finish, or leaving (loss) | `rounds`, `guessed`, `firstTry`, `lastChance`, `fastest`, `players`; score = points |
 | Wall Rush | reaching your goal | finish, or leaving (loss) | `mode`, `wallsUsed`, `wallsTotal`, `moves`, `shortest` |
 | Dots & Boxes | most boxes | finish, or leaving (loss) | `boxesTotal`, `size`, `bestChain`, `draw`; score = boxes |
 | Reversi | most discs | finish, or leaving (loss) | `corners`, `opponentDiscs`, `margin`; score = discs |

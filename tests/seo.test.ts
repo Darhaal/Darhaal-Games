@@ -10,14 +10,19 @@ import {
   hubMetadata,
   homeMetadata,
   gameMetadata,
+  privacyMetadata,
+  changelogMetadata,
   INDEXED_LOCALES,
   organizationJsonLd,
   websiteJsonLd,
   PERSON_ID,
   ORGANIZATION_ID
 } from '@/lib/seo';
-import { GAMES_CONTENT, GAME_SLUGS, HOME_CONTENT, getGameContent, CONTENT_REVISION } from '@/content/games';
+import { FLAGSHIP, GAMES_CONTENT, GAME_SLUGS, HOME_CONTENT, LISTED_GAMES, getGameContent, CONTENT_REVISION, gameRevision } from '@/content/games';
+import { SPYFALL_PACKS } from '@/data/spyfall/locations';
+import type { Locale } from '@/content/games';
 import sitemap from '@/app/sitemap';
+import robots from '@/app/robots';
 
 /**
  * These are cheap to get wrong and expensive to notice: a malformed canonical
@@ -94,6 +99,16 @@ describe('indexed locales', () => {
     expect(spyfall?.alternates?.languages).toMatchObject({ en: 'https://games.okhten.com/games/spyfall' });
   });
 
+  it("dates each game page by its own copy, not by the site's", () => {
+    const entries = sitemap();
+    for (const game of GAMES_CONTENT) {
+      const entry = entries.find((e) => e.url === `https://games.okhten.com/games/${game.slug}`);
+      expect(entry?.lastModified, game.slug).toBe(gameRevision(game.slug));
+      expect(gameRevision(game.slug) >= CONTENT_REVISION, game.slug).toBe(true);
+    }
+    expect(entries.find((e) => e.url === 'https://games.okhten.com/games')?.lastModified).toBe(CONTENT_REVISION);
+  });
+
   it('leaves the changelog out of the sitemap', () => {
     expect(sitemap().filter((entry) => entry.url.includes('/changelog'))).toEqual([]);
   });
@@ -105,6 +120,11 @@ describe('game content integrity', () => {
     expect(new Set(GAME_SLUGS).size).toBe(GAME_SLUGS.length); // no duplicates
   });
 
+  it('lists every game once, the flagship first', () => {
+    expect(LISTED_GAMES[0].slug).toBe(FLAGSHIP);
+    expect(LISTED_GAMES.map((g) => g.slug).sort()).toEqual([...GAME_SLUGS].sort());
+  });
+
   it('resolves known slugs and rejects unknown ones', () => {
     expect(getGameContent('coup')?.slug).toBe('coup');
     expect(getGameContent('mafia')).toBeUndefined();
@@ -114,8 +134,17 @@ describe('game content integrity', () => {
     expect(CONTENT_REVISION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('counts the Spyfall packs and locations the way the packs do', () => {
+    const locations = SPYFALL_PACKS.reduce((n, pack) => n + pack.locations.length, 0);
+    for (const { metaTitle, metaDescription } of Object.values(getGameContent('spyfall')!.locales)) {
+      expect(metaTitle).toContain(String(locations));
+      expect(metaDescription).toContain(String(locations));
+      expect(metaDescription).toContain(String(SPYFALL_PACKS.length));
+    }
+  });
+
   for (const game of GAMES_CONTENT) {
-    for (const locale of ['ru', 'en'] as const) {
+    for (const locale of ['ru', 'en', 'uk'] as const) {
       const copy = game.locales[locale];
 
       it(`${game.slug}/${locale}: has the fields every page and JSON-LD block needs`, () => {
@@ -149,7 +178,18 @@ describe('game content integrity', () => {
 });
 
 describe('hub metadata', () => {
-  for (const locale of ['ru', 'en'] as const) {
+  // A page that sets openGraph loses the picture of the folder above it, and
+  // these three shipped without one until 2026-12-21.
+  it('gives the pages with no card of their own the home page picture', () => {
+    for (const meta of [hubMetadata, privacyMetadata, changelogMetadata]) {
+      const picture = (locale: Locale) => (meta(locale).openGraph?.images as { url: string }[])[0].url;
+      expect(picture('en')).toBe('https://games.okhten.com/opengraph-image.png');
+      expect(picture('ru')).toBe('https://games.okhten.com/ru/opengraph-image.png');
+      expect(picture('uk')).toBe('https://games.okhten.com/uk/opengraph-image.png');
+    }
+  });
+
+  for (const locale of ['ru', 'en', 'uk'] as const) {
     it(`${locale}: rendered hub title survives SERP truncation`, () => {
       const title = hubMetadata(locale).title as string;
       expect(`${title} · Darhaal Games`.length).toBeLessThanOrEqual(60);
@@ -165,6 +205,7 @@ describe('structured data', () => {
     expect(node['@type']).toBe('VideoGame');
     expect(node.url).toBe('https://games.okhten.com/games/coup');
     expect(node.numberOfPlayers).toMatchObject({ minValue: 2, maxValue: 6 });
+    expect(node.image).toBe('https://games.okhten.com/games/coup/opengraph-image');
   });
 
   it('marks single-player-capable games as such', () => {
@@ -238,6 +279,22 @@ describe('the home page', () => {
     for (const copy of Object.values(HOME_CONTENT)) {
       expect(copy.heroAccent).not.toBe('');
       expect(copy.heroTitle).toContain(copy.heroAccent);
+    }
+  });
+});
+
+describe('robots.txt', () => {
+  const rules = robots().rules;
+  const disallow = (Array.isArray(rules) ? rules[0] : rules).disallow as string[];
+
+  it("keeps a game page's Play URL (the home page with ?returnUrl=) out of the crawl", () => {
+    expect(disallow).toContain('/*?returnUrl=');
+  });
+
+  it('never blocks the public pages', () => {
+    const prefixes = disallow.filter((rule) => !rule.includes('*'));
+    for (const path of ['/', '/games', '/games/spyfall', '/ru/games/spyfall', '/uk']) {
+      expect(prefixes.filter((rule) => path.startsWith(rule))).toEqual([]);
     }
   });
 });

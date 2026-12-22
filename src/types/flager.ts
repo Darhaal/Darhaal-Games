@@ -45,6 +45,8 @@ export interface FlagerState {
   roundStartTime: number; // Round start timestamp for the timer
   /** When the round closed; the next one starts on its own a minute later. */
   roundEndedAt?: number;
+  /** How many players the match began with; fewer may be left at its end. */
+  startedPlayers?: number;
   /** Seconds spent guessing across the rounds so far — the match's length for the statistics. */
   playedSeconds?: number;
   lastActionTime: number;

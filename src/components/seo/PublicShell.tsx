@@ -46,9 +46,12 @@ const T = {
 
 export default function PublicShell({
   locale,
+  path = '/games',
   children
 }: {
   locale: Locale;
+  /** This page without its language prefix: the language links lead to its translations. */
+  path?: string;
   children: React.ReactNode;
 }) {
   const t = T[locale];
@@ -78,7 +81,7 @@ export default function PublicShell({
             {LANGUAGE_LINKS.filter((l) => l.locale !== locale).map((l) => (
               <Link
                 key={l.locale}
-                href={localizedPath(l.locale, '/games')}
+                href={localizedPath(l.locale, path)}
                 hrefLang={l.locale}
                 title={l.name}
                 aria-label={l.name}

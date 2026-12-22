@@ -1,0 +1,262 @@
+{
+  "wikiler": {
+    "total": {
+      "en": 9836,
+      "ru": 8399,
+      "uk": 6740
+    },
+    "topics": {
+      "animals": {
+        "en": 550,
+        "ru": 406,
+        "uk": 260
+      },
+      "arts": {
+        "en": 687,
+        "ru": 588,
+        "uk": 470
+      },
+      "astronomy": {
+        "en": 192,
+        "ru": 172,
+        "uk": 150
+      },
+      "biology": {
+        "en": 1459,
+        "ru": 1126,
+        "uk": 843
+      },
+      "chemistry": {
+        "en": 270,
+        "ru": 250,
+        "uk": 200
+      },
+      "cities": {
+        "en": 451,
+        "ru": 411,
+        "uk": 327
+      },
+      "countries": {
+        "en": 318,
+        "ru": 304,
+        "uk": 275
+      },
+      "culture": {
+        "en": 264,
+        "ru": 224,
+        "uk": 173
+      },
+      "earth": {
+        "en": 257,
+        "ru": 174,
+        "uk": 154
+      },
+      "everyday": {
+        "en": 465,
+        "ru": 360,
+        "uk": 279
+      },
+      "geography": {
+        "en": 1180,
+        "ru": 1043,
+        "uk": 876
+      },
+      "health": {
+        "en": 283,
+        "ru": 231,
+        "uk": 214
+      },
+      "history": {
+        "en": 701,
+        "ru": 661,
+        "uk": 567
+      },
+      "landforms": {
+        "en": 370,
+        "ru": 298,
+        "uk": 244
+      },
+      "mathematics": {
+        "en": 295,
+        "ru": 231,
+        "uk": 218
+      },
+      "people": {
+        "en": 1923,
+        "ru": 1774,
+        "uk": 1414
+      },
+      "people_artists": {
+        "en": 271,
+        "ru": 257,
+        "uk": 211
+      },
+      "people_explorers": {
+        "en": 57,
+        "ru": 53,
+        "uk": 42
+      },
+      "people_military": {
+        "en": 107,
+        "ru": 98,
+        "uk": 79
+      },
+      "people_politicians": {
+        "en": 492,
+        "ru": 443,
+        "uk": 345
+      },
+      "people_religious": {
+        "en": 122,
+        "ru": 112,
+        "uk": 68
+      },
+      "people_scientists": {
+        "en": 262,
+        "ru": 241,
+        "uk": 183
+      },
+      "people_screen": {
+        "en": 132,
+        "ru": 123,
+        "uk": 97
+      },
+      "people_sports": {
+        "en": 63,
+        "ru": 59,
+        "uk": 43
+      },
+      "people_thinkers": {
+        "en": 161,
+        "ru": 148,
+        "uk": 127
+      },
+      "people_writers": {
+        "en": 252,
+        "ru": 236,
+        "uk": 215
+      },
+      "philosophy": {
+        "en": 439,
+        "ru": 376,
+        "uk": 300
+      },
+      "physical": {
+        "en": 1071,
+        "ru": 897,
+        "uk": 731
+      },
+      "physics": {
+        "en": 280,
+        "ru": 253,
+        "uk": 193
+      },
+      "plants": {
+        "en": 256,
+        "ru": 200,
+        "uk": 133
+      },
+      "politics": {
+        "en": 317,
+        "ru": 268,
+        "uk": 230
+      },
+      "society": {
+        "en": 923,
+        "ru": 777,
+        "uk": 588
+      },
+      "sports": {
+        "en": 204,
+        "ru": 167,
+        "uk": 135
+      },
+      "technology": {
+        "en": 696,
+        "ru": 569,
+        "uk": 457
+      }
+    }
+  },
+  "timler": {
+    "photos": {
+      "total": 6596,
+      "adultOnly": 947,
+      "exactDay": 5638,
+      "byDecade": {
+        "1830": 1,
+        "1840": 5,
+        "1850": 21,
+        "1860": 20,
+        "1870": 18,
+        "1880": 29,
+        "1890": 42,
+        "1900": 97,
+        "1910": 113,
+        "1920": 189,
+        "1930": 153,
+        "1940": 120,
+        "1950": 150,
+        "1960": 191,
+        "1970": 181,
+        "1980": 193,
+        "1990": 159,
+        "2000": 973,
+        "2010": 2785,
+        "2020": 1156
+      }
+    },
+    "paintings": {
+      "total": 5779,
+      "adultOnly": 1068,
+      "artists": 1133,
+      "byEra": {
+        "1600-1799": 1303,
+        "1800-1899": 2530,
+        "1900-1945": 835,
+        "before1600": 1111
+      }
+    }
+  },
+  "songler": {
+    "total": 4091,
+    "categories": {
+      "now": 70,
+      "1960s": 76,
+      "1970s": 101,
+      "1980s": 148,
+      "1990s": 145,
+      "2000s": 147,
+      "2010s": 148,
+      "2020s": 110,
+      "pop": 98,
+      "rock": 239,
+      "metal": 132,
+      "punk": 102,
+      "alternative": 81,
+      "hiphop": 144,
+      "rnb": 111,
+      "funk": 90,
+      "dance": 251,
+      "latin": 248,
+      "kpop": 126,
+      "country": 129,
+      "jazz": 73,
+      "classical": 117,
+      "afro": 87,
+      "movies": 71,
+      "disney": 73,
+      "games": 78,
+      "anime": 124,
+      "eurovision": 117,
+      "christmas": 112,
+      "summer": 135,
+      "french": 93,
+      "ru-pop": 215,
+      "ru-rock": 161,
+      "ru-rap": 127,
+      "soviet": 111,
+      "ukrainian": 174
+    }
+  }
+}

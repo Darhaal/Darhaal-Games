@@ -56,7 +56,7 @@ export default function Changelog({ locale }: { locale: Locale }) {
   const countWord = locale === 'en' ? pluralEn(count, ...CHANGELOG_COPY.en.count) : pluralRu(count, CHANGELOG_COPY[locale].count);
 
   return (
-    <PublicShell locale={locale}>
+    <PublicShell locale={locale} path="/changelog">
       <JsonLd data={breadcrumbJsonLd(locale, [{ name: t.title, path: '/changelog' }])} />
 
       <article className="max-w-3xl mx-auto px-4 md:px-6 py-12 md:py-16">

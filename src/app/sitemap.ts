@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { CONTENT_REVISION, GAMES_CONTENT } from '@/content/games';
+import { CONTENT_REVISION, GAMES_CONTENT, gameRevision } from '@/content/games';
 import { INDEXED_LOCALES, absoluteUrl, localizedPath } from '@/lib/seo';
 import { POLICY_UPDATED } from '@/content/privacy';
 
@@ -52,7 +52,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const details: MetadataRoute.Sitemap = GAMES_CONTENT.flatMap((game) =>
     INDEXED_LOCALES.map((locale) => ({
       url: absoluteUrl(localizedPath(locale, `/games/${game.slug}`)),
-      lastModified,
+      lastModified: gameRevision(game.slug),
       changeFrequency: 'monthly' as const,
       priority: 0.8,
       ...withAlternates(`/games/${game.slug}`)
